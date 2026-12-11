@@ -4,7 +4,7 @@ import type { AppEnv } from '../types';
 import { ahora } from './fechas';
 
 export class ErrorUsuario extends HTTPException {
-  constructor(mensaje: string, status: 400 | 403 | 404 | 409 = 400, public campos?: Record<string, string>) {
+  constructor(mensaje: string, status: 400 | 401 | 403 | 404 | 409 | 429 = 400, public campos?: Record<string, string>) {
     super(status, { message: mensaje });
   }
 }

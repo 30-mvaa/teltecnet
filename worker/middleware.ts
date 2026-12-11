@@ -1,15 +1,22 @@
 import { createMiddleware } from 'hono/factory';
 import type { AppEnv } from './types';
-import { emailDeLaPeticion, puede, usuarioPorEmail } from './lib/auth';
+import { puede, usuarioDeLaPeticion } from './lib/auth';
 import { ErrorUsuario } from './lib/util';
 
-/** Exige sesión de Cloudflare Access y un usuario activo en la tabla `usuarios`. */
+/** Exige una sesión válida (cookie) de un usuario activo. */
 export const autenticar = createMiddleware<AppEnv>(async (c, next) => {
-  const email = await emailDeLaPeticion(c.req.raw, c.env);
-  if (!email) return c.json({ error: 'Sesión no válida. Vuelva a ingresar.' }, 401);
-  const usuario = await usuarioPorEmail(c.env.DB, email, c.env);
-  if (!usuario) return c.json({ error: `El correo ${email} no tiene acceso al panel. Pida a un administrador que lo agregue.` }, 403);
+  const usuario = await usuarioDeLaPeticion(c.req.raw, c.env);
+  if (!usuario) return c.json({ error: 'Su sesión terminó. Vuelva a ingresar.' }, 401);
   c.set('usuario', usuario);
+  await next();
+});
+
+/** Bloquea peticiones que cambian datos si vienen de otro sitio (protección CSRF extra a SameSite). */
+export const mismoOrigen = createMiddleware<AppEnv>(async (c, next) => {
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(c.req.method)) {
+    const origen = c.req.header('Origin');
+    if (origen && origen !== new URL(c.req.url).origin) return c.json({ error: 'Origen no permitido' }, 403);
+  }
   await next();
 });
 

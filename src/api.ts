@@ -1,4 +1,4 @@
-// Cliente HTTP del panel. La sesión la maneja Cloudflare Access (cookie), no hay tokens en el navegador.
+// Cliente HTTP del panel. La sesión es una cookie HttpOnly: JavaScript nunca ve el token.
 
 export class ApiError extends Error {
   constructor(message: string, public status: number, public campos?: Record<string, string>) {
@@ -7,7 +7,7 @@ export class ApiError extends Error {
 }
 
 async function pedir<T>(metodo: string, url: string, cuerpo?: unknown, tipo?: string): Promise<T> {
-  const init: RequestInit = { method: metodo, credentials: 'same-origin', redirect: 'manual', headers: {} };
+  const init: RequestInit = { method: metodo, credentials: 'same-origin', headers: {} };
   if (cuerpo !== undefined) {
     if (cuerpo instanceof Blob || cuerpo instanceof ArrayBuffer) {
       init.body = cuerpo;
@@ -23,12 +23,9 @@ async function pedir<T>(metodo: string, url: string, cuerpo?: unknown, tipo?: st
   } catch {
     throw new ApiError('No hay conexión con el servidor. Revise su internet.', 0);
   }
-  // Cloudflare Access redirige al login cuando la sesión venció.
-  if (res.type === 'opaqueredirect' || res.redirected || res.status === 401) {
-    window.location.reload();
-    throw new ApiError('Sesión vencida', 401);
-  }
   const datos = await res.json().catch(() => ({}));
+  // Sesión vencida: la app vuelve a la pantalla de ingreso (salvo en las rutas de login).
+  if (res.status === 401 && !url.startsWith('/auth/') && url !== '/yo') window.dispatchEvent(new Event('tt-sesion-vencida'));
   if (!res.ok) throw new ApiError(datos.error ?? `Error ${res.status}`, res.status, datos.campos);
   return datos as T;
 }
@@ -65,7 +62,7 @@ export const ROLES: Record<string, string> = {
 };
 
 export interface Usuario {
-  id: number; email: string; nombre: string; rol: keyof typeof ROLES; permisos: string[];
+  id: number; email: string; nombre: string; rol: keyof typeof ROLES; permisos: string[]; tiene_telegram: boolean;
 }
 export interface Paginado<T> { datos: T[]; total: number; page: number; size: number; suma_centavos?: number }
 export interface Plan { id: number; nombre: string; precio_centavos: number; descripcion: string | null; activo: number; clientes: number }

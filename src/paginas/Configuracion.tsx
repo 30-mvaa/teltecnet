@@ -158,13 +158,22 @@ function Sectores() {
   );
 }
 
-interface UsuarioFila { id: number; email: string; nombre: string; rol: string; activo: number; creado_en: string }
+interface UsuarioFila { id: number; email: string; nombre: string; rol: string; activo: number; creado_en: string; tiene_telegram: number }
 
 function Usuarios() {
   const yo = useSesion();
   const toast = useToast();
   const { datos, error, recargar } = useCarga(() => api.get<UsuarioFila[]>('/usuarios'), []);
   const [editar, setEditar] = useState<Partial<UsuarioFila> | null>(null);
+  const [enlace, setEnlace] = useState<{ usuario: UsuarioFila; enlace: string } | null>(null);
+  async function generarEnlace(u: UsuarioFila) {
+    try { setEnlace({ usuario: u, enlace: (await api.post<{ enlace: string }>(`/usuarios/${u.id}/telegram`)).enlace }); }
+    catch (e) { toast((e as Error).message, 'error'); }
+  }
+  async function quitarTelegram(u: UsuarioFila) {
+    try { await api.del(`/usuarios/${u.id}/telegram`); toast('Telegram desvinculado; sus sesiones se cerraron'); recargar(); }
+    catch (e) { toast((e as Error).message, 'error'); }
+  }
   async function guardar() {
     if (!editar) return;
     try {
@@ -175,21 +184,36 @@ function Usuarios() {
   if (error) return <ErrorCaja mensaje={error} onReintentar={recargar} />;
   return (
     <>
-      <p className="nota">Los usuarios entran con su correo: Cloudflare les envía un código cada vez. Agregue aquí el correo y el rol; además, el correo debe estar permitido en la política de Cloudflare Access (ver guía).</p>
+      <p className="nota">Cada usuario entra con su correo y un código que le llega por <strong>Telegram</strong>. Después de crearlo, pulse “Enlace Telegram” y envíele ese enlace: al abrirlo en su teléfono queda vinculado.</p>
       <div className="acciones" style={{ margin: '.8rem 0' }}><button className="btn" onClick={() => setEditar({ rol: 'atencion_cliente', activo: 1 })}>+ Nuevo usuario</button></div>
       <div className="tabla-caja">
         <table>
-          <thead><tr><th>Nombre</th><th>Correo</th><th>Rol</th><th>Estado</th><th /></tr></thead>
+          <thead><tr><th>Nombre</th><th>Correo</th><th>Rol</th><th>Telegram</th><th>Estado</th><th /></tr></thead>
           <tbody>{datos?.map((u) => (
             <tr key={u.id}>
               <td>{u.nombre}{u.id === yo.id && <span className="sub">(usted)</span>}</td><td>{u.email}</td><td>{ROLES[u.rol]}</td>
+              <td>{u.tiene_telegram ? <Estado texto="Vinculado" tipo="ok" /> : <Estado texto="Sin vincular" tipo="alerta" />}</td>
               <td>{u.activo ? <Estado texto="Activo" tipo="ok" /> : <Estado texto="Sin acceso" tipo="neutro" />}</td>
-              <td className="acc"><button className="btn btn-sec btn-chico" onClick={() => setEditar(u)}>Editar</button></td>
+              <td className="acc">
+                {u.activo ? <button className="btn btn-sec btn-chico" onClick={() => generarEnlace(u)}>Enlace Telegram</button> : null}{' '}
+                {u.tiene_telegram && u.id !== yo.id ? <button className="btn btn-sec btn-chico" onClick={() => quitarTelegram(u)}>Quitar Telegram</button> : null}{' '}
+                <button className="btn btn-sec btn-chico" onClick={() => setEditar(u)}>Editar</button>
+              </td>
             </tr>
           ))}</tbody>
         </table>
         {!datos && <Cargando />}
       </div>
+      {enlace && (
+        <Modal titulo={`Vincular Telegram de ${enlace.usuario.nombre}`} onCerrar={() => { setEnlace(null); recargar(); }} ancho={520}>
+          <p>Envíe este enlace a <strong>{enlace.usuario.email}</strong>. Al abrirlo en Telegram y pulsar <strong>Iniciar</strong>, su cuenta queda vinculada. Vale 24 horas y un solo uso.</p>
+          <input readOnly value={enlace.enlace} onFocus={(e) => e.target.select()} />
+          <div className="acciones">
+            <button className="btn btn-sec" onClick={() => { navigator.clipboard?.writeText(enlace.enlace); toast('Enlace copiado'); }}>Copiar enlace</button>
+            <a className="btn" href={`https://wa.me/?text=${encodeURIComponent('Enlace para vincular tu Telegram al panel de TelTec Net: ' + enlace.enlace)}`} target="_blank" rel="noreferrer">Enviar por WhatsApp</a>
+          </div>
+        </Modal>
+      )}
       {editar && (
         <Modal titulo={editar.id ? 'Editar usuario' : 'Nuevo usuario'} onCerrar={() => setEditar(null)} pie={<>
           <button className="btn btn-sec" onClick={() => setEditar(null)}>Cancelar</button><button className="btn" onClick={guardar}>Guardar</button>

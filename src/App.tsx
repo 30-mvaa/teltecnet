@@ -1,7 +1,9 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { BrowserRouter, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { api, ROLES, type Usuario } from './api';
-import { Cargando, SesionCtx, ToastProvider } from './ui';
+import { Cargando, Modal, SesionCtx, ToastProvider } from './ui';
+import Intro from './Intro';
+import Login from './Login';
 import Inicio from './paginas/Inicio';
 
 // Cada sección se descarga solo cuando se abre.
@@ -27,15 +29,16 @@ const MENU: { ruta: string; texto: string; icono: string; permiso?: string }[] =
   { ruta: '/configuracion', texto: 'Configuración', icono: '⚙', permiso: 'configuracion' },
 ];
 
-function Marco({ usuario, children }: { usuario: Usuario; children: React.ReactNode }) {
+function Marco({ usuario, children, onSalir }: { usuario: Usuario; children: React.ReactNode; onSalir: () => void }) {
   const [abierto, setAbierto] = useState(false);
+  const [enlace, setEnlace] = useState<string | null>(null);
   const loc = useLocation();
   useEffect(() => setAbierto(false), [loc.pathname]);
   const items = MENU.filter((m) => !m.permiso || usuario.permisos.includes(m.permiso));
   return (
     <div className="app">
       <aside className={`menu ${abierto ? 'menu-abierto' : ''}`}>
-        <div className="marca">TelTec<span>Net</span></div>
+        <div className="marca"><img src="/logo-chico.webp" alt="TelTec Net" /></div>
         <nav>
           {items.map((m) => (
             <NavLink key={m.ruta} to={m.ruta} end={m.ruta === '/'} className={({ isActive }) => (isActive ? 'activo' : '')}>
@@ -46,10 +49,25 @@ function Marco({ usuario, children }: { usuario: Usuario; children: React.ReactN
         <div className="usuario">
           <strong>{usuario.nombre}</strong>
           <small>{ROLES[usuario.rol]}</small>
-          <a href="/cdn-cgi/access/logout">Cerrar sesión</a>
+          {!usuario.tiene_telegram && (
+            <button className="enlace-menu" onClick={async () => {
+              try { setEnlace((await api.post<{ enlace: string }>('/yo/telegram')).enlace); } catch (e) { setEnlace('ERROR:' + (e as Error).message); }
+            }}>Vincular mi Telegram</button>
+          )}
+          <button className="enlace-menu" onClick={onSalir}>Cerrar sesión</button>
         </div>
       </aside>
       {abierto && <div className="menu-fondo" onClick={() => setAbierto(false)} />}
+      {enlace && (
+        <Modal titulo="Vincular mi Telegram" onCerrar={() => setEnlace(null)} ancho={480}>
+          {enlace.startsWith('ERROR:') ? <p className="error">{enlace.slice(6)}</p> : (
+            <>
+              <p>Abra este enlace en su teléfono (con Telegram instalado) y pulse <strong>Iniciar</strong>. Vale 24 horas y un solo uso.</p>
+              <a className="btn" href={enlace} target="_blank" rel="noreferrer">Abrir en Telegram</a>
+            </>
+          )}
+        </Modal>
+      )}
       <main className="contenido">
         <button className="btn-menu" onClick={() => setAbierto(true)} aria-label="Abrir menú">☰</button>
         <Suspense fallback={<Cargando />}>{children}</Suspense>
@@ -63,22 +81,35 @@ function Protegida({ permiso, usuario, children }: { permiso: string; usuario: U
 }
 
 export default function App() {
+  // La animación de entrada se muestra una vez por pestaña.
+  const [intro, setIntro] = useState(() => { try { return !sessionStorage.getItem('tt_intro'); } catch { return true; } });
   const [usuario, setUsuario] = useState<Usuario | null>(null);
-  const [error, setError] = useState('');
-  useEffect(() => { api.get<Usuario>('/yo').then(setUsuario).catch((e) => setError(e.message)); }, []);
+  const [estado, setEstado] = useState<'cargando' | 'login' | 'listo'>('cargando');
+  const [aviso, setAviso] = useState('');
 
-  if (error) {
-    return (
-      <div className="pantalla-centro">
-        <div className="tarjeta" style={{ maxWidth: 440 }}>
-          <h1>TelTec Net</h1>
-          <p>{error}</p>
-          <a className="btn" href="/cdn-cgi/access/logout">Entrar con otro correo</a>
-        </div>
-      </div>
-    );
-  }
-  if (!usuario) return <div className="pantalla-centro"><Cargando /></div>;
+  const cargarUsuario = useCallback(() => {
+    api.get<Usuario>('/yo')
+      .then((u) => { setUsuario(u); setEstado('listo'); })
+      .catch(() => { setUsuario(null); setEstado('login'); });
+  }, []);
+
+  useEffect(() => { cargarUsuario(); }, [cargarUsuario]);
+  useEffect(() => {
+    const vencida = () => { setUsuario(null); setAviso('Su sesión terminó. Vuelva a ingresar.'); setEstado('login'); };
+    window.addEventListener('tt-sesion-vencida', vencida);
+    return () => window.removeEventListener('tt-sesion-vencida', vencida);
+  }, []);
+
+  const finIntro = useCallback(() => { try { sessionStorage.setItem('tt_intro', '1'); } catch { /* */ } setIntro(false); }, []);
+  const salir = useCallback(async () => {
+    await api.post('/auth/salir').catch(() => {});
+    setUsuario(null); setAviso(''); setEstado('login');
+  }, []);
+
+  // La intro se dibuja ENCIMA: al desvanecerse deja ver el ingreso (o el panel) sin parpadeos.
+  const capaIntro = intro ? <Intro onFin={finIntro} /> : null;
+  if (estado === 'login') return <><Login aviso={aviso} onEntrar={() => { setAviso(''); setEstado('cargando'); cargarUsuario(); }} />{capaIntro}</>;
+  if (!usuario) return <><div className="pantalla-centro pantalla-oscura"><Cargando /></div>{capaIntro}</>;
 
   const p = (permiso: string, el: React.ReactNode) => <Protegida permiso={permiso} usuario={usuario}>{el}</Protegida>;
   return (
@@ -88,7 +119,7 @@ export default function App() {
           <Routes>
             <Route path="/comprobante/:id" element={<Suspense fallback={<Cargando />}><Comprobante /></Suspense>} />
             <Route path="*" element={
-              <Marco usuario={usuario}>
+              <Marco usuario={usuario} onSalir={salir}>
                 <Routes>
                   <Route path="/" element={<Inicio />} />
                   <Route path="/clientes" element={p('clientes:leer', <Clientes />)} />
@@ -108,6 +139,7 @@ export default function App() {
           </Routes>
         </BrowserRouter>
       </ToastProvider>
+      {capaIntro}
     </SesionCtx.Provider>
   );
 }

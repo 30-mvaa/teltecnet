@@ -1,5 +1,5 @@
-# Copiar a .dev.vars para desarrollo local (no se sube a git).
-DEV_USER_EMAIL=tu-correo@ejemplo.com
-ADMIN_EMAIL=tu-correo@ejemplo.com
+# Copiar a .dev.vars para desarrollo local (no se sube a git). Solo funcionan en localhost.
+DEV_MOSTRAR_CODIGO=1          # muestra el código de ingreso en pantalla en lugar de enviarlo por Telegram
+# DEV_USER_EMAIL=tu-correo@ejemplo.com   # entrar directo sin código
 # TELEGRAM_BOT_TOKEN=
 # TELEGRAM_WEBHOOK_SECRET=

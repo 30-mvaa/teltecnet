@@ -4,13 +4,17 @@ import type { AppEnv } from '../types';
 import { requiere } from '../middleware';
 import { ErrorUsuario, aCentavos, auditar, emailValido, texto } from '../lib/util';
 import { permisosDe } from '../lib/auth';
+import { crearEnlaceTelegram } from './auth';
 
 const r = new Hono<AppEnv>();
 
 r.get('/yo', (c) => {
-  const u = c.get('usuario');
-  return c.json({ ...u, permisos: permisosDe(u.rol) });
+  const { telegram_chat_id, ...u } = c.get('usuario');
+  return c.json({ ...u, tiene_telegram: Boolean(telegram_chat_id), permisos: permisosDe(u.rol) });
 });
+
+/** Enlace para que el propio usuario vincule su Telegram. */
+r.post('/yo/telegram', async (c) => c.json(await crearEnlaceTelegram(c.env, c.get('usuario').id)));
 
 // ---------- Planes ----------
 r.get('/planes', async (c) => {
@@ -87,7 +91,26 @@ r.put('/sectores/:id{[0-9]+}', requiere('catalogos:escribir'), async (c) => {
 const ROLES = ['administrador', 'economia', 'atencion_cliente'];
 
 r.get('/usuarios', requiere('usuarios'), async (c) => {
-  return c.json((await c.env.DB.prepare(`SELECT id, email, nombre, rol, activo, creado_en FROM usuarios ORDER BY activo DESC, nombre`).all()).results);
+  return c.json((await c.env.DB.prepare(`SELECT id, email, nombre, rol, activo, creado_en, (telegram_chat_id IS NOT NULL) AS tiene_telegram
+      FROM usuarios ORDER BY activo DESC, nombre`).all()).results);
+});
+
+r.post('/usuarios/:id{[0-9]+}/telegram', requiere('usuarios'), async (c) => {
+  const id = Number(c.req.param('id'));
+  const u = await c.env.DB.prepare(`SELECT id FROM usuarios WHERE id = ? AND activo = 1`).bind(id).first();
+  if (!u) throw new ErrorUsuario('Usuario no encontrado o sin acceso', 404);
+  await auditar(c.env.DB, c.get('usuario').email, 'enlace_telegram', 'usuario', id).run();
+  return c.json(await crearEnlaceTelegram(c.env, id));
+});
+
+r.delete('/usuarios/:id{[0-9]+}/telegram', requiere('usuarios'), async (c) => {
+  const id = Number(c.req.param('id'));
+  await c.env.DB.batch([
+    c.env.DB.prepare(`UPDATE usuarios SET telegram_chat_id = NULL WHERE id = ?`).bind(id),
+    c.env.DB.prepare(`DELETE FROM sesiones WHERE usuario_id = ?`).bind(id),
+    auditar(c.env.DB, c.get('usuario').email, 'quitar_telegram', 'usuario', id),
+  ]);
+  return c.json({ ok: true });
 });
 
 r.post('/usuarios', requiere('usuarios'), async (c) => {
@@ -122,6 +145,8 @@ r.put('/usuarios/:id{[0-9]+}', requiere('usuarios'), async (c) => {
   }
   await c.env.DB.batch([
     c.env.DB.prepare(`UPDATE usuarios SET nombre = ?, rol = ?, activo = ? WHERE id = ?`).bind(texto(b.nombre, 100) ?? 'Usuario', rol, activo, id),
+    // Sin acceso = se cierran sus sesiones abiertas al instante.
+    c.env.DB.prepare(`DELETE FROM sesiones WHERE usuario_id = ? AND ? = 0`).bind(id, activo),
     auditar(c.env.DB, yo.email, 'editar', 'usuario', id, { rol, activo }),
   ]);
   return c.json({ ok: true });

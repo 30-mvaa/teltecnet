@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import type { AppEnv, Env } from './types';
-import { autenticar } from './middleware';
+import { autenticar, mismoOrigen } from './middleware';
 import { ErrorUsuario } from './lib/util';
 import { ahora, horaEC, hoy } from './lib/fechas';
 import { generarCuotas } from './lib/cuotas';
@@ -13,6 +13,8 @@ import pagos from './routes/pagos';
 import reportes from './routes/reportes';
 import gastos from './routes/gastos';
 import notificaciones from './routes/notificaciones';
+import auth, { completarVinculo } from './routes/auth';
+import { limpiarAuth } from './lib/auth';
 
 const app = new Hono<AppEnv>();
 
@@ -35,7 +37,11 @@ app.post('/telegram/webhook', async (c) => {
   if (!chatId) return c.json({ ok: true });
 
   const responder = (t: string) => c.executionCtx.waitUntil(enviarTelegram(c.env, chatId, t));
-  if (textoMsg.startsWith('/start')) {
+  const vinculo = textoMsg.match(/^\/start u_([A-Za-z0-9_-]{10,60})$/);
+  if (vinculo) {
+    // Usuario del panel que abrió su enlace de vinculación.
+    responder(await completarVinculo(c.env, vinculo[1], chatId));
+  } else if (textoMsg.startsWith('/start')) {
     responder('👋 ¡Hola! Soy el asistente de TelTec Net.\nPara recibir tus avisos de pago aquí, envíame tu número de cédula (10 dígitos).');
   } else if (/^\d{10}(\d{3})?$/.test(textoMsg)) {
     const cli = await c.env.DB.prepare(`SELECT id, nombres, telegram_chat_id FROM clientes WHERE cedula = ?`).bind(textoMsg)
@@ -55,6 +61,9 @@ app.post('/telegram/webhook', async (c) => {
 });
 
 // ---------- API del panel (requiere sesión) ----------
+app.use('/api/*', mismoOrigen);
+app.route('/api/auth', auth);
+
 const api = new Hono<AppEnv>();
 api.use('*', autenticar);
 api.route('/', catalogos);
@@ -78,6 +87,7 @@ app.onError((err, c) => {
 
 // ---------- Tarea programada (cada hora) ----------
 async function tareaProgramada(env: Env) {
+  await limpiarAuth(env.DB);
   await generarCuotas(env.DB, 'todos', hoy());
   // Los avisos automáticos se crean una vez al día, a las 9:00 de Ecuador.
   if (horaEC() === 9 && (await avisosAutomaticosActivos(env.DB))) {

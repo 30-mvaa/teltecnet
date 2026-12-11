@@ -23,10 +23,9 @@
   // Opcional (comprobantes de gastos). Crear con: npx wrangler r2 bucket create teltec-archivos
   // "r2_buckets": [{ "binding": "ARCHIVOS", "bucket_name": "teltec-archivos" }],
   "triggers": { "crons": ["0 * * * *"] },
+  // Secretos (no van aquí): npx wrangler secret put AUTH_SECRET / TELEGRAM_BOT_TOKEN / TELEGRAM_WEBHOOK_SECRET
   "vars": {
-    "ACCESS_TEAM_DOMAIN": "",
-    "ACCESS_AUD": "",
-    "ADMIN_EMAIL": ""
+    "TELEGRAM_BOT_USERNAME": ""
   },
   "observability": { "enabled": true }
 }

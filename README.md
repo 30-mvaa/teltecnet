@@ -8,7 +8,7 @@ Corre completo en **Cloudflare, plan gratis**: sin servidores que se duerman ni 
 | Pantallas del panel | React + Vite (archivos estáticos, ~60 KB comprimidos) | $0 |
 | API | Cloudflare Worker con Hono | $0 (100.000 peticiones/día) |
 | Base de datos | Cloudflare D1 (SQLite), con 7 días de "viaje en el tiempo" para restaurar | $0 |
-| Inicio de sesión | Cloudflare Access: código al correo, hasta 50 usuarios | $0 |
+| Inicio de sesión | Correo + código de 6 dígitos que llega por Telegram | $0 |
 | Avisos | Telegram automático + enlaces de WhatsApp | $0 |
 | Comprobantes de gastos (opcional) | Cloudflare R2 | $0 hasta 10 GB |
 
@@ -21,6 +21,8 @@ Corre completo en **Cloudflare, plan gratis**: sin servidores que se duerman ni 
 - **Avisos**: recordatorios antes de la fecha de pago, aviso de vencido y de corte. Por Telegram se envían solos; por WhatsApp, con un clic.
 - **Gastos** (solo administrador): registro con categoría y comprobante (foto o PDF).
 - **Reportes**: recaudado, facturado, eficiencia de cobro, gastos y utilidad mes a mes; deuda por sector.
+- **Entrada animada**: una antena capta la señal y se forma el logo (una vez por pestaña; un toque la salta).
+- **Ingreso**: se escribe el correo, llega un código por Telegram y con ese código se entra. El código vence en 5 minutos y permite 5 intentos; la sesión dura 12 horas (3 horas sin uso la cierran). Cada ingreso se avisa por Telegram.
 - **Configuración**: datos de la empresa, reglas de avisos, planes, sectores, usuarios y auditoría (quién hizo qué).
 
 ### Roles
@@ -79,41 +81,41 @@ npx wrangler d1 execute teltec --remote --file migracion-datos.sql
 El script muestra cuántos clientes, pagos y cuotas pasó y la deuda total, para compararla con el sistema anterior.
 **La carpeta `datos/` y `migracion-datos.sql` tienen datos personales: no se suben a git (están en `.gitignore`). Bórrelos cuando termine.**
 
-### 4. Publicar
+### 4. Crear el bot de Telegram (lo usa el ingreso y los avisos)
 
-En `wrangler.jsonc`, ponga su correo en `ADMIN_EMAIL` (será el primer administrador si la tabla de usuarios está vacía). Luego:
+1. En Telegram, hable con [@BotFather](https://t.me/BotFather), envíe `/newbot` y guarde el **token** y el **nombre de usuario** del bot. **Si el token anterior estuvo en GitHub, no lo reutilice: revóquelo con `/revoke`.**
+2. Ponga el nombre de usuario del bot (sin @) en `wrangler.jsonc` → `TELEGRAM_BOT_USERNAME`.
+3. Guarde los secretos (no van en `wrangler.jsonc`):
+   ```bash
+   npx wrangler secret put AUTH_SECRET               # una clave larga inventada (40+ caracteres)
+   npx wrangler secret put TELEGRAM_BOT_TOKEN
+   npx wrangler secret put TELEGRAM_WEBHOOK_SECRET   # otra clave inventada, solo letras y números
+   ```
+
+### 5. Publicar
 
 ```bash
 npm run deploy
 ```
 
-Se publica en `https://teltecnet.<su-subdominio>.workers.dev`.
+Se publica en `https://teltecnet.<su-subdominio>.workers.dev`. Conecte el bot a esa dirección (reemplace los valores):
 
-### 5. Activar el inicio de sesión (obligatorio)
+```bash
+curl "https://api.telegram.org/bot<TOKEN>/setWebhook?url=https://teltecnet.<su-subdominio>.workers.dev/telegram/webhook&secret_token=<TELEGRAM_WEBHOOK_SECRET>"
+```
 
-1. En el panel de Cloudflare: **Workers & Pages → teltecnet → Settings → Domains & Routes**.
-2. En `workers.dev`, pulse **Enable Cloudflare Access**.
-3. En la ventana que aparece, copie el **AUD** y el **team domain** y péguelos en `wrangler.jsonc` (`ACCESS_AUD` y `ACCESS_TEAM_DOMAIN`). Vuelva a publicar con `npm run deploy`.
-4. Pulse **Manage Cloudflare Access** y agregue los correos de las personas que usarán el panel.
-5. En el panel, vaya a **Configuración → Usuarios** y agregue a cada persona con su rol.
+### 6. Vincular el Telegram del primer administrador
 
-Sin el paso 3, la API rechaza todas las peticiones: no hay forma de entrar sin sesión.
+```bash
+node scripts/vincular-telegram.mjs su-correo@gmail.com --bot NombreDelBot --remote
+```
 
-### 6. Telegram (opcional, para avisos automáticos)
+(Si su usuario no existe en la base, agregue `--crear "Su Nombre"` y se crea como administrador.)
+El comando muestra un enlace `https://t.me/...`: ábralo en su teléfono y pulse **Iniciar**. Listo: entre al panel con su correo y el código que le llegará.
 
-1. Cree un bot con [@BotFather](https://t.me/BotFather) (`/newbot`) y guarde el token. **Si el token anterior estuvo en GitHub, revóquelo (`/revoke`) y use uno nuevo.**
-2. Guarde los secretos (no van en `wrangler.jsonc`):
-   ```bash
-   npx wrangler secret put TELEGRAM_BOT_TOKEN
-   npx wrangler secret put TELEGRAM_WEBHOOK_SECRET     # invente una clave larga, solo letras y números
-   ```
-3. Permita que Telegram llegue al webhook sin iniciar sesión: en **Zero Trust → Access → Applications**, cree una aplicación *Self-hosted* para `teltecnet.<su-subdominio>.workers.dev/telegram/webhook` con una política de acción **Bypass** para *Everyone*. (El webhook está protegido por el secreto del paso 2.)
-4. Conecte el bot (reemplace los valores):
-   ```bash
-   curl "https://api.telegram.org/bot<TOKEN>/setWebhook?url=https://teltecnet.<su-subdominio>.workers.dev/telegram/webhook&secret_token=<SECRETO>"
-   ```
-5. Los clientes escriben `/start` al bot y luego su cédula; desde ese momento reciben avisos y comprobantes por Telegram.
-6. En **Configuración → General**, active los avisos automáticos (se crean cada día a las 9:00 y se envían por tandas cada hora).
+Para los demás usuarios: **Configuración → Usuarios → Nuevo usuario**, luego **Enlace Telegram** y envíele ese enlace (vale 24 horas y un solo uso).
+Los clientes, en cambio, escriben `/start` al bot y luego su cédula para recibir avisos de pago y comprobantes.
+En **Configuración → General** puede activar los avisos automáticos (se crean cada día a las 9:00 y se envían por tandas cada hora).
 
 ### 7. Comprobantes de gastos (opcional)
 
@@ -128,13 +130,19 @@ Quite el comentario de `r2_buckets` en `wrangler.jsonc` y vuelva a publicar.
 ## Desarrollo local
 
 ```bash
-cp .dev.vars.example .dev.vars        # ponga su correo en DEV_USER_EMAIL y ADMIN_EMAIL
-npm run db:local                       # crea la base local
-npm run build && npx wrangler dev      # http://localhost:8787
+npm install
+npm run db:local                                  # crea la base local
+# (opcional) cargar datos del sistema anterior:
+#   python3 scripts/migrar_desde_postgres.py datos/anterior.sql datos/migracion.sql
+#   npx wrangler d1 execute teltec --local --file datos/migracion.sql
+printf "DEV_MOSTRAR_CODIGO=1\n" > .dev.vars        # ver el código en pantalla (sin Telegram)
+npm run build && npx wrangler dev                 # http://localhost:8787
 ```
 
-Para trabajar en las pantallas con recarga automática: `npx wrangler dev` en una terminal y `npm run dev` en otra (http://localhost:5173).
-`DEV_USER_EMAIL` solo funciona en `localhost`; en Cloudflare se ignora.
+- Con `DEV_MOSTRAR_CODIGO=1` el código aparece en la pantalla de ingreso en lugar de enviarse por Telegram. Sirve para cualquier usuario activo de la base local.
+- Con `DEV_USER_EMAIL=correo` se entra directo sin código.
+- Ambas opciones **solo funcionan en localhost**; publicadas en Cloudflare se ignoran.
+- Para trabajar en las pantallas con recarga automática: `npx wrangler dev` en una terminal y `npm run dev` en otra (http://localhost:5173).
 
 ## Respaldos
 
