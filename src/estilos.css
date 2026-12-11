@@ -190,7 +190,7 @@ tfoot td { font-weight: 700; background: #f9fafb; }
 
 /* ================= Pantalla de entrada (antena → logo) ================= */
 .intro {
-  position: fixed; inset: 0; z-index: 100; overflow: hidden; cursor: pointer; color: #cfe3ff;
+  position: fixed; inset: 0; z-index: 100; overflow: hidden; color: #cfe3ff;
   background: radial-gradient(ellipse at 50% 55%, #0b2a7a 0%, #04114a 38%, var(--noche) 75%);
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   transition: opacity .45s ease, transform .45s ease;
@@ -208,11 +208,11 @@ tfoot td { font-weight: 700; background: #f9fafb; }
 .intro-escena { position: relative; width: min(92vw, 860px); height: min(60vh, 360px); display: grid; place-items: center; }
 
 /* Antena */
-.intro-antena { position: absolute; width: 150px; height: 210px; display: grid; place-items: end center; animation: antena-sale .6s ease 2.05s forwards; }
+.intro-antena { position: absolute; width: 150px; height: 210px; display: grid; place-items: end center; animation: antena-sale .9s ease 3s forwards; }
 .torre { width: 120px; height: 170px; overflow: visible; }
-.torre .trazo { fill: none; stroke: url(#gTorre); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: dibujar .7s ease forwards; }
-.torre .brazo { stroke-width: 3.5; animation-delay: .35s; }
-.torre .led { fill: #fff; filter: drop-shadow(0 0 6px var(--cian)); animation: led .5s ease-in-out .5s infinite alternate; }
+.torre .trazo { fill: none; stroke: url(#gTorre); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: dibujar 1s ease forwards; }
+.torre .brazo { stroke-width: 3.5; animation-delay: .5s; }
+.torre .led { fill: #fff; filter: drop-shadow(0 0 6px var(--cian)); animation: led .5s ease-in-out .7s infinite alternate; }
 @keyframes dibujar { to { stroke-dashoffset: 0; } }
 @keyframes led { from { fill: #7df9ff; } to { fill: #fff; filter: drop-shadow(0 0 14px var(--verde)); } }
 @keyframes antena-sale { to { opacity: 0; transform: translateY(26px) scale(.85); filter: blur(4px); } }
@@ -222,13 +222,13 @@ tfoot td { font-weight: 700; background: #f9fafb; }
   position: absolute; left: 50%; top: 1px; width: 340px; height: 340px; margin: -170px 0 0 -170px;
   border-radius: 50%; border: 3px solid var(--cian); opacity: 0; transform: scale(2.2);
   box-shadow: 0 0 18px rgba(34, 211, 238, .45), inset 0 0 18px rgba(34, 211, 238, .25);
-  animation: recibir 1.05s cubic-bezier(.3, .1, .6, 1) infinite; pointer-events: none;
+  animation: recibir 1.3s cubic-bezier(.3, .1, .6, 1) infinite; pointer-events: none;
 }
-.onda-1 { border-color: var(--verde); box-shadow: 0 0 18px rgba(91, 226, 42, .45); animation-delay: .62s; }
-.onda-0 { animation-delay: .4s; }
-.onda-2 { animation-delay: .84s; }
-.onda-3 { border-color: var(--verde); box-shadow: 0 0 18px rgba(91, 226, 42, .45); animation-delay: 1.06s; }
-.onda-4 { animation-delay: 1.28s; }
+.onda-1 { border-color: var(--verde); box-shadow: 0 0 18px rgba(91, 226, 42, .45); animation-delay: .9s; }
+.onda-0 { animation-delay: .6s; }
+.onda-2 { animation-delay: 1.2s; }
+.onda-3 { border-color: var(--verde); box-shadow: 0 0 18px rgba(91, 226, 42, .45); animation-delay: 1.5s; }
+.onda-4 { animation-delay: 1.8s; }
 @keyframes recibir {
   0% { opacity: 0; transform: scale(2.2); }
   25% { opacity: .85; }
@@ -239,16 +239,16 @@ tfoot td { font-weight: 700; background: #f9fafb; }
 /* Barras de señal */
 .barras { position: absolute; right: -26px; bottom: 6px; display: flex; gap: 4px; align-items: flex-end; }
 .barra { width: 7px; border-radius: 2px; background: rgba(207, 227, 255, .18); animation: llenar .25s ease forwards; }
-.barra-0 { height: 10px; animation-delay: .75s; }
-.barra-1 { height: 17px; animation-delay: 1.15s; }
-.barra-2 { height: 24px; animation-delay: 1.55s; }
-.barra-3 { height: 31px; animation-delay: 1.9s; }
+.barra-0 { height: 10px; animation-delay: 1s; }
+.barra-1 { height: 17px; animation-delay: 1.6s; }
+.barra-2 { height: 24px; animation-delay: 2.2s; }
+.barra-3 { height: 31px; animation-delay: 2.8s; }
 @keyframes llenar { to { background: linear-gradient(180deg, var(--verde), var(--cian)); box-shadow: 0 0 10px rgba(91, 226, 42, .6); } }
 
 /* Logo que se forma */
 .intro-logo { position: relative; width: min(88vw, 780px); aspect-ratio: 2052 / 757; }
 .logo-capa { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; user-select: none; -webkit-user-drag: none; }
-.logo-base { animation: formar 1.15s cubic-bezier(.2, .7, .2, 1) 2s forwards, brillo 2.4s ease-in-out 3.2s infinite; }
+.logo-base { animation: formar 2.6s cubic-bezier(.25, .6, .25, 1) 3s forwards, brillo 2.6s ease-in-out 5.8s infinite; }
 @keyframes formar {
   0% { opacity: 1; clip-path: inset(0 100% 0 0); filter: blur(10px) brightness(2.6) saturate(.4); transform: scale(.94); }
   55% { filter: blur(2px) brightness(1.6) saturate(1.1); }
@@ -257,8 +257,8 @@ tfoot td { font-weight: 700; background: #f9fafb; }
 @keyframes brillo { 50% { filter: drop-shadow(0 0 18px rgba(34, 211, 238, .45)) brightness(1.06); } }
 /* Interferencia (glitch) mientras se sintoniza */
 .logo-g1, .logo-g2 { mix-blend-mode: screen; }
-.logo-g1 { filter: hue-rotate(-40deg) saturate(2) brightness(1.4); animation: glitch1 .5s steps(2) 2.55s 1 forwards; }
-.logo-g2 { filter: hue-rotate(60deg) saturate(2) brightness(1.3); animation: glitch2 .5s steps(2) 2.6s 1 forwards; }
+.logo-g1 { filter: hue-rotate(-40deg) saturate(2) brightness(1.4); animation: glitch1 .7s steps(2) 3.9s 1 forwards; }
+.logo-g2 { filter: hue-rotate(60deg) saturate(2) brightness(1.3); animation: glitch2 .7s steps(2) 4s 1 forwards; }
 @keyframes glitch1 {
   0% { opacity: .5; transform: translate(-14px, 3px); clip-path: inset(10% 0 62% 0); }
   25% { transform: translate(10px, -2px); clip-path: inset(48% 0 22% 0); }
@@ -276,18 +276,29 @@ tfoot td { font-weight: 700; background: #f9fafb; }
   position: absolute; top: -6%; bottom: -6%; width: 4px; left: 0; opacity: 0; border-radius: 2px;
   background: linear-gradient(180deg, transparent, #fff 20%, var(--cian) 50%, #fff 80%, transparent);
   box-shadow: 0 0 22px 6px rgba(34, 211, 238, .75), 0 0 60px 14px rgba(91, 226, 42, .35);
-  animation: escanear 1.15s cubic-bezier(.2, .7, .2, 1) 2s forwards;
+  animation: escanear 2.6s cubic-bezier(.25, .6, .25, 1) 3s forwards;
 }
 @keyframes escanear { 0% { opacity: 1; left: 0; } 90% { opacity: 1; } 100% { opacity: 0; left: 100%; } }
 .destello {
   position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; margin: -15px; border-radius: 50%; opacity: 0;
   background: radial-gradient(circle, #fff 0%, rgba(34, 211, 238, .8) 30%, transparent 70%);
-  animation: destello .7s ease-out 1.95s forwards;
+  animation: destello .9s ease-out 2.9s forwards;
 }
 @keyframes destello { 0% { opacity: 0; transform: scale(.2); } 30% { opacity: 1; } 100% { opacity: 0; transform: scale(28); } }
 
 .intro-estado { position: relative; margin-top: 1.4rem; letter-spacing: .18em; text-transform: uppercase; font-size: .78rem; color: #9fd8ff; min-height: 1.2em; }
-.intro-saltar { position: absolute; bottom: 1.2rem; font-size: .75rem; opacity: .45; }
+.intro-iniciar {
+  position: relative; margin-top: 1.6rem; min-width: 190px; min-height: 52px; padding: 0 2rem; border-radius: 999px; cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, .35); color: #fff; font-size: 1.05rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase;
+  background: linear-gradient(135deg, var(--azul-2), #12b8d8 55%, var(--verde));
+  box-shadow: 0 10px 30px rgba(23, 71, 230, .45), 0 0 0 0 rgba(34, 211, 238, .6);
+  opacity: 0; transform: translateY(10px); pointer-events: none;
+  transition: opacity .6s ease, transform .6s ease, box-shadow .3s ease, filter .2s;
+}
+.intro-iniciar.visible { opacity: 1; transform: none; pointer-events: auto; animation: latido 2s ease-in-out .6s infinite; }
+.intro-iniciar:hover { filter: brightness(1.12); }
+.intro-iniciar:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+@keyframes latido { 50% { box-shadow: 0 10px 30px rgba(23, 71, 230, .45), 0 0 0 12px rgba(34, 211, 238, 0); } 0%, 100% { box-shadow: 0 10px 30px rgba(23, 71, 230, .45), 0 0 0 0 rgba(34, 211, 238, .55); } }
 
 /* Movimiento reducido: solo aparece el logo. */
 .intro-quieta .intro-antena, .intro-quieta .escaneo, .intro-quieta .destello, .intro-quieta .logo-g1, .intro-quieta .logo-g2 { display: none; }

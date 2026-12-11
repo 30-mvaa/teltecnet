@@ -1,33 +1,40 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 /**
  * Pantalla de entrada: una antena capta la señal (ondas que llegan, barras que se llenan)
- * y con ella se forma el logo de TelTec Net. Dura ~4 s; un toque o una tecla la salta.
+ * y con ella se construye el logo de TelTec Net (~5,5 s). Al terminar aparece el botón
+ * "Iniciar", que lleva al ingreso.
  */
 export default function Intro({ onFin }: { onFin: () => void }) {
   const reducido = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const [estado, setEstado] = useState('Buscando señal…');
+  const [listo, setListo] = useState(false);
   const [saliendo, setSaliendo] = useState(false);
+  const boton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     const t: number[] = [];
-    const salir = () => { setSaliendo(true); t.push(window.setTimeout(onFin, 450)); };
     if (reducido) {
       setEstado('Señal recibida');
-      t.push(window.setTimeout(salir, 900));
+      setListo(true);
     } else {
-      t.push(window.setTimeout(() => setEstado('Recibiendo señal…'), 700));
-      t.push(window.setTimeout(() => setEstado('Señal recibida ✓'), 2100));
-      t.push(window.setTimeout(salir, 3900));
+      t.push(window.setTimeout(() => setEstado('Recibiendo señal…'), 1000));
+      t.push(window.setTimeout(() => setEstado('Señal recibida ✓'), 3000));
+      t.push(window.setTimeout(() => setListo(true), 5700));
     }
-    const tecla = () => salir();
-    window.addEventListener('keydown', tecla);
-    return () => { t.forEach(clearTimeout); window.removeEventListener('keydown', tecla); };
-  }, [onFin, reducido]);
+    return () => t.forEach(clearTimeout);
+  }, [reducido]);
+
+  useEffect(() => { if (listo) boton.current?.focus(); }, [listo]);
+
+  function iniciar() {
+    if (saliendo) return;
+    setSaliendo(true);
+    window.setTimeout(onFin, 450);
+  }
 
   return (
-    <div className={`intro ${reducido ? 'intro-quieta' : ''} ${saliendo ? 'intro-sale' : ''}`} onClick={() => { setSaliendo(true); setTimeout(onFin, 300); }}
-      role="img" aria-label="TelTec Net">
+    <div className={`intro ${reducido ? 'intro-quieta' : ''} ${saliendo ? 'intro-sale' : ''}`}>
       <div className="intro-rejilla" aria-hidden />
       <div className="intro-escena" aria-hidden>
         <div className="intro-antena">
@@ -56,8 +63,10 @@ export default function Intro({ onFin }: { onFin: () => void }) {
           <span className="destello" />
         </div>
       </div>
-      <p className="intro-estado">{estado}</p>
-      <span className="intro-saltar">Toque para continuar</span>
+      <p className="intro-estado" aria-live="polite">{estado}</p>
+      <button ref={boton} className={`intro-iniciar ${listo ? 'visible' : ''}`} onClick={iniciar} tabIndex={listo ? 0 : -1} aria-hidden={!listo}>
+        Iniciar
+      </button>
     </div>
   );
 }
