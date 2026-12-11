@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.wrangler/
+.dev.vars
+*.log
+.DS_Store
+# Nunca subir datos reales de clientes
+datos/
+*.sql.gz
+migracion-datos.sql

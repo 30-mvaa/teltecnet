@@ -1,0 +1,5 @@
+# Copiar a .dev.vars para desarrollo local (no se sube a git).
+DEV_USER_EMAIL=tu-correo@ejemplo.com
+ADMIN_EMAIL=tu-correo@ejemplo.com
+# TELEGRAM_BOT_TOKEN=
+# TELEGRAM_WEBHOOK_SECRET=
