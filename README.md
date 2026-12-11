@@ -21,7 +21,7 @@ Corre completo en **Cloudflare, plan gratis**: sin servidores que se duerman ni 
 - **Avisos**: recordatorios antes de la fecha de pago, aviso de vencido y de corte. Por Telegram se envían solos; por WhatsApp, con un clic.
 - **Gastos** (solo administrador): registro con categoría y comprobante (foto o PDF).
 - **Reportes**: recaudado, facturado, eficiencia de cobro, gastos y utilidad mes a mes; deuda por sector.
-- **Entrada animada**: una antena capta la señal y se forma el logo (una vez por pestaña; un toque la salta).
+- **Entrada animada**: una antena capta la señal y se forma el logo. Aparece al abrir la app y al cerrar sesión, y siempre termina en el ingreso (un toque la salta). Abrir o recargar la app cierra la sesión anterior: siempre se pide el código.
 - **Ingreso**: se escribe el correo, llega un código por Telegram y con ese código se entra. El código vence en 5 minutos y permite 5 intentos; la sesión dura 12 horas (3 horas sin uso la cierran). Cada ingreso se avisa por Telegram.
 - **Configuración**: datos de la empresa, reglas de avisos, planes, sectores, usuarios y auditoría (quién hizo qué).
 

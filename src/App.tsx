@@ -81,10 +81,10 @@ function Protegida({ permiso, usuario, children }: { permiso: string; usuario: U
 }
 
 export default function App() {
-  // La animación de entrada se muestra una vez por pestaña.
-  const [intro, setIntro] = useState(() => { try { return !sessionStorage.getItem('tt_intro'); } catch { return true; } });
+  // Flujo: al abrir la app → construcción del logo → ingreso. Al salir → construcción del logo → ingreso.
+  const [intro, setIntro] = useState(true);
   const [usuario, setUsuario] = useState<Usuario | null>(null);
-  const [estado, setEstado] = useState<'cargando' | 'login' | 'listo'>('cargando');
+  const [estado, setEstado] = useState<'cargando' | 'login' | 'listo'>('login');
   const [aviso, setAviso] = useState('');
 
   const cargarUsuario = useCallback(() => {
@@ -93,17 +93,20 @@ export default function App() {
       .catch(() => { setUsuario(null); setEstado('login'); });
   }, []);
 
-  useEffect(() => { cargarUsuario(); }, [cargarUsuario]);
+  // Al iniciar se pide ingresar siempre: se cierra cualquier sesión anterior de este navegador.
+  useEffect(() => { api.post('/auth/salir').catch(() => {}); }, []);
   useEffect(() => {
     const vencida = () => { setUsuario(null); setAviso('Su sesión terminó. Vuelva a ingresar.'); setEstado('login'); };
     window.addEventListener('tt-sesion-vencida', vencida);
     return () => window.removeEventListener('tt-sesion-vencida', vencida);
   }, []);
 
-  const finIntro = useCallback(() => { try { sessionStorage.setItem('tt_intro', '1'); } catch { /* */ } setIntro(false); }, []);
+  const finIntro = useCallback(() => setIntro(false), []);
   const salir = useCallback(async () => {
     await api.post('/auth/salir').catch(() => {});
+    window.history.replaceState(null, '', '/');
     setUsuario(null); setAviso(''); setEstado('login');
+    setIntro(true);
   }, []);
 
   // La intro se dibuja ENCIMA: al desvanecerse deja ver el ingreso (o el panel) sin parpadeos.
