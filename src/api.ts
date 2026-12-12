@@ -21,7 +21,9 @@ async function pedir<T>(metodo: string, url: string, cuerpo?: unknown, tipo?: st
   try {
     res = await fetch('/api' + url, init);
   } catch {
-    throw new ApiError('No hay conexión con el servidor. Revise su internet.', 0);
+    throw new ApiError(navigator.onLine
+      ? 'No se pudo conectar con el servidor del panel. Intente de nuevo en unos segundos.'
+      : 'Sin internet. Revise su conexión e intente de nuevo.', 0);
   }
   const datos = await res.json().catch(() => ({}));
   // Sesión vencida: la app vuelve a la pantalla de ingreso (salvo en las rutas de login).

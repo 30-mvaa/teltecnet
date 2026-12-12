@@ -56,7 +56,7 @@ export default function Login({ onEntrar, aviso }: { onEntrar: () => void; aviso
     <div className="login">
       <div className="login-fondo" aria-hidden />
       <div className="login-caja">
-        <img src="/logo.webp" alt="TelTec Net" className="login-logo" />
+        <img src="/logo-login.webp" alt="TelTec Net" className="login-logo" width="960" height="368" />
         <h1>Panel de administración</h1>
 
         {paso === 'correo' ? (
