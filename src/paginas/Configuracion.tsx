@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ACCESOS, api, ROLES, usd, type Plan, type Sector } from '../api';
-import { Campo, Cargando, ErrorCaja, Estado, Modal, useCarga, useSesion, useToast } from '../ui';
+import { Campo, Cargando, ConfirmarEliminar, ErrorCaja, Estado, Modal, useCarga, useSesion, useToast } from '../ui';
 
 const PESTANAS = ['General', 'Planes', 'Sectores', 'Usuarios', 'Auditoría'] as const;
 
@@ -61,7 +61,14 @@ function Planes() {
   const toast = useToast();
   const { datos, error, recargar } = useCarga(() => api.get<Plan[]>('/planes'), []);
   const [editar, setEditar] = useState<Partial<Plan> | null>(null);
+  const [eliminar, setEliminar] = useState<Plan | null>(null);
   const [precio, setPrecio] = useState('');
+  async function desactivar(p: Plan) {
+    try {
+      await api.put(`/planes/${p.id}`, { ...p, precio: (p.precio_centavos / 100).toFixed(2), activo: 0 });
+      toast(`"${p.nombre}" quedó inactivo`); setEliminar(null); recargar();
+    } catch (e) { toast((e as Error).message, 'error'); }
+  }
   async function guardar() {
     if (!editar) return;
     const cuerpo = { ...editar, precio };
@@ -84,7 +91,10 @@ function Planes() {
               <td>{p.nombre}{p.descripcion && <span className="sub">{p.descripcion}</span>}</td>
               <td className="num">{usd(p.precio_centavos)}</td><td className="num">{p.clientes}</td>
               <td>{p.activo ? <Estado texto="Activo" tipo="ok" /> : <Estado texto="Inactivo" tipo="neutro" />}</td>
-              <td className="acc"><button className="btn btn-sec btn-chico" onClick={() => { setEditar(p); setPrecio((p.precio_centavos / 100).toFixed(2)); }}>Editar</button></td>
+              <td className="acc">
+                <button className="btn btn-sec btn-chico" onClick={() => { setEditar(p); setPrecio((p.precio_centavos / 100).toFixed(2)); }}>Editar</button>{' '}
+                <button className="btn btn-sec btn-chico btn-texto-peligro" onClick={() => setEliminar(p)}>Eliminar</button>
+              </td>
             </tr>
           ))}</tbody>
         </table>
@@ -107,6 +117,20 @@ function Planes() {
           {editar.id && <p className="nota">Cambiar el valor aquí no modifica lo que pagan los clientes que ya tienen este plan. Para subirles el precio, use “Cambiar plan” en cada cliente.</p>}
         </Modal>
       )}
+      {eliminar && (
+        <ConfirmarEliminar titulo={`Eliminar plan “${eliminar.nombre}”`} bloqueado={(eliminar.usos ?? 0) > 0} onCerrar={() => setEliminar(null)}
+          mensaje={(eliminar.usos ?? 0) > 0 ? (
+            <>
+              <p>No se puede eliminar: <strong>{eliminar.usos} cliente(s)</strong> tienen o tuvieron este plan, y sus cuotas y pagos dependen de él.</p>
+              <p>Puede marcarlo como <strong>Inactivo</strong>: deja de aparecer para clientes nuevos y el historial queda intacto.</p>
+              {eliminar.activo ? <button className="btn" onClick={() => desactivar(eliminar)}>Marcar como inactivo</button> : <p className="nota">Este plan ya está inactivo.</p>}
+            </>
+          ) : <p>Se eliminará el plan <strong>{eliminar.nombre}</strong> ({usd(eliminar.precio_centavos)}). Ningún cliente lo ha usado. Esta acción no se puede deshacer.</p>}
+          onEliminar={async (confirmacion) => {
+            await api.del(`/planes/${eliminar.id}`, { confirmacion });
+            toast('Plan eliminado'); recargar();
+          }} />
+      )}
     </>
   );
 }
@@ -115,6 +139,8 @@ function Sectores() {
   const toast = useToast();
   const { datos, error, recargar } = useCarga(() => api.get<Sector[]>('/sectores'), []);
   const [editar, setEditar] = useState<Partial<Sector> | null>(null);
+  const [eliminar, setEliminar] = useState<Sector | null>(null);
+  const [moverA, setMoverA] = useState('');
   async function guardar() {
     if (!editar) return;
     try {
@@ -133,7 +159,10 @@ function Sectores() {
             <tr key={s.id}>
               <td>{s.nombre}{s.descripcion && <span className="sub">{s.descripcion}</span>}</td><td className="num">{s.clientes}</td>
               <td>{s.activo ? <Estado texto="Activo" tipo="ok" /> : <Estado texto="Inactivo" tipo="neutro" />}</td>
-              <td className="acc"><button className="btn btn-sec btn-chico" onClick={() => setEditar(s)}>Editar</button></td>
+              <td className="acc">
+                <button className="btn btn-sec btn-chico" onClick={() => setEditar(s)}>Editar</button>{' '}
+                <button className="btn btn-sec btn-chico btn-texto-peligro" onClick={() => { setEliminar(s); setMoverA(''); }}>Eliminar</button>
+              </td>
             </tr>
           ))}</tbody>
         </table>
@@ -153,6 +182,26 @@ function Sectores() {
             </Campo>
           </div>
         </Modal>
+      )}
+      {eliminar && (
+        <ConfirmarEliminar titulo={`Eliminar sector “${eliminar.nombre}”`} bloqueado={(eliminar.usos ?? 0) > 0 && !moverA} onCerrar={() => setEliminar(null)}
+          mensaje={(eliminar.usos ?? 0) > 0
+            ? <p>Este sector tiene <strong>{eliminar.usos} cliente(s)</strong>. Elija a dónde pasan; se moverán y el sector se eliminará en un solo paso.</p>
+            : <p>Se eliminará el sector <strong>{eliminar.nombre}</strong>. No tiene clientes. Esta acción no se puede deshacer.</p>}
+          onEliminar={async (confirmacion) => {
+            const r = await api.del<{ clientes_movidos: number }>(`/sectores/${eliminar.id}`, { confirmacion, mover_a: moverA || undefined });
+            toast(r.clientes_movidos ? `Sector eliminado; ${r.clientes_movidos} cliente(s) movidos` : 'Sector eliminado'); recargar();
+          }}>
+          {(eliminar.usos ?? 0) > 0 && (
+            <Campo etiqueta={`Mover sus ${eliminar.usos} cliente(s) a`}>
+              <select value={moverA} onChange={(e) => setMoverA(e.target.value)} autoFocus>
+                <option value="">Elija un sector…</option>
+                {datos?.filter((x) => x.id !== eliminar.id).map((x) => <option key={x.id} value={x.id}>{x.nombre}{x.activo ? '' : ' (inactivo)'}</option>)}
+                <option value="ninguno">Sin sector</option>
+              </select>
+            </Campo>
+          )}
+        </ConfirmarEliminar>
       )}
     </>
   );

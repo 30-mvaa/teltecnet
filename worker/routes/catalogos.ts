@@ -3,6 +3,7 @@ import { Hono } from 'hono';
 import type { AppEnv, Usuario } from '../types';
 import { requiere } from '../middleware';
 import { ErrorUsuario, aCentavos, auditar, emailValido, texto } from '../lib/util';
+import { ahora } from '../lib/fechas';
 import { permisosDe } from '../lib/auth';
 import { crearEnlaceTelegram, nombreDelBot } from './auth';
 import { TIENE_TELEGRAM, chatIdValido, duenoDelTelegram, sentenciasGuardarTelegram } from '../lib/cifrado';
@@ -22,7 +23,9 @@ r.post('/yo/telegram', async (c) => c.json(await crearEnlaceTelegram(c.env, c.ge
 // ---------- Planes ----------
 r.get('/planes', async (c) => {
   const filas = await c.env.DB.prepare(`SELECT p.*, (SELECT COUNT(*) FROM clientes_planes cp JOIN clientes cl ON cl.id = cp.cliente_id
-      WHERE cp.plan_id = p.id AND cp.hasta IS NULL AND cl.estado = 'activo') AS clientes FROM planes p ORDER BY p.activo DESC, p.nombre`).all();
+      WHERE cp.plan_id = p.id AND cp.hasta IS NULL AND cl.estado = 'activo') AS clientes,
+      (SELECT COUNT(DISTINCT cp.cliente_id) FROM clientes_planes cp WHERE cp.plan_id = p.id) AS usos
+      FROM planes p ORDER BY p.activo DESC, p.nombre`).all();
   return c.json(filas.results);
 });
 
@@ -53,17 +56,48 @@ r.put('/planes/:id{[0-9]+}', requiere('catalogos:escribir'), async (c) => {
   const activo = b.activo === false || b.activo === 0 ? 0 : 1;
   // Cambiar el precio de un plan NO cambia lo que pagan los clientes que ya lo tienen:
   // para eso se usa "cambiar plan" en cada cliente o se crea un plan nuevo.
+  try {
+    await c.env.DB.batch([
+      c.env.DB.prepare(`UPDATE planes SET nombre = ?, precio_centavos = ?, descripcion = ?, activo = ? WHERE id = ?`)
+        .bind(nombre, precio, texto(b.descripcion, 300), activo, id),
+      auditar(c.env.DB, c.get('usuario').email, 'editar', 'plan', id, { precio_antes: actual.precio_centavos, precio, activo }),
+    ]);
+  } catch (e) {
+    if (String(e).includes('UNIQUE')) throw new ErrorUsuario('Ya existe un plan con ese nombre', 409);
+    throw e;
+  }
+  return c.json({ ok: true });
+});
+
+/** Confirmación escrita: el usuario debe escribir "eliminar". */
+function exigirConfirmacion(b: Record<string, unknown>) {
+  if (String(b.confirmacion ?? '').trim().toLowerCase() !== 'eliminar') throw new ErrorUsuario('Escriba ELIMINAR para confirmar', 400, { confirmacion: 'Escriba ELIMINAR' });
+}
+
+/**
+ * Eliminar un plan: solo si ningún cliente lo usó nunca. Las cuotas y pagos guardan de qué plan venían,
+ * así que borrar un plan usado dañaría el historial. Para esos casos existe "Inactivo".
+ */
+r.delete('/planes/:id{[0-9]+}', requiere('catalogos:escribir'), async (c) => {
+  const id = Number(c.req.param('id'));
+  exigirConfirmacion(await c.req.json<Record<string, unknown>>().catch(() => ({})));
+  const plan = await c.env.DB.prepare(`SELECT nombre, (SELECT COUNT(DISTINCT cliente_id) FROM clientes_planes WHERE plan_id = ?) AS usos FROM planes WHERE id = ?`)
+    .bind(id, id).first<{ nombre: string; usos: number }>();
+  if (!plan) throw new ErrorUsuario('Plan no encontrado', 404);
+  if (plan.usos > 0) {
+    throw new ErrorUsuario(`No se puede eliminar "${plan.nombre}": ${plan.usos} cliente(s) lo tienen o lo tuvieron y su historial de cobros depende de él. Márquelo como Inactivo para que no aparezca en clientes nuevos.`, 409);
+  }
   await c.env.DB.batch([
-    c.env.DB.prepare(`UPDATE planes SET nombre = ?, precio_centavos = ?, descripcion = ?, activo = ? WHERE id = ?`)
-      .bind(nombre, precio, texto(b.descripcion, 300), activo, id),
-    auditar(c.env.DB, c.get('usuario').email, 'editar', 'plan', id, { precio_antes: actual.precio_centavos, precio }),
+    c.env.DB.prepare(`DELETE FROM planes WHERE id = ?`).bind(id),
+    auditar(c.env.DB, c.get('usuario').email, 'eliminar', 'plan', id, { nombre: plan.nombre }),
   ]);
   return c.json({ ok: true });
 });
 
 // ---------- Sectores ----------
 r.get('/sectores', async (c) => {
-  const filas = await c.env.DB.prepare(`SELECT s.*, (SELECT COUNT(*) FROM clientes cl WHERE cl.sector_id = s.id AND cl.estado = 'activo') AS clientes
+  const filas = await c.env.DB.prepare(`SELECT s.*, (SELECT COUNT(*) FROM clientes cl WHERE cl.sector_id = s.id AND cl.estado = 'activo') AS clientes,
+      (SELECT COUNT(*) FROM clientes cl WHERE cl.sector_id = s.id) AS usos
       FROM sectores s ORDER BY s.activo DESC, s.nombre`).all();
   return c.json(filas.results);
 });
@@ -74,6 +108,7 @@ r.post('/sectores', requiere('catalogos:escribir'), async (c) => {
   if (!nombre) throw new ErrorUsuario('El nombre es requerido');
   try {
     const res = await c.env.DB.prepare(`INSERT INTO sectores (nombre, descripcion) VALUES (?, ?)`).bind(nombre, texto(b.descripcion, 300)).run();
+    await auditar(c.env.DB, c.get('usuario').email, 'crear', 'sector', res.meta.last_row_id, { nombre }).run();
     return c.json({ id: res.meta.last_row_id }, 201);
   } catch (e) {
     if (String(e).includes('UNIQUE')) throw new ErrorUsuario('Ya existe un sector con ese nombre', 409);
@@ -82,12 +117,53 @@ r.post('/sectores', requiere('catalogos:escribir'), async (c) => {
 });
 
 r.put('/sectores/:id{[0-9]+}', requiere('catalogos:escribir'), async (c) => {
+  const id = Number(c.req.param('id'));
   const b = await c.req.json<Record<string, unknown>>();
   const nombre = texto(b.nombre, 80);
   if (!nombre) throw new ErrorUsuario('El nombre es requerido');
-  await c.env.DB.prepare(`UPDATE sectores SET nombre = ?, descripcion = ?, activo = ? WHERE id = ?`)
-    .bind(nombre, texto(b.descripcion, 300), b.activo === false || b.activo === 0 ? 0 : 1, Number(c.req.param('id'))).run();
+  if (!(await c.env.DB.prepare(`SELECT 1 FROM sectores WHERE id = ?`).bind(id).first())) throw new ErrorUsuario('Sector no encontrado', 404);
+  const activo = b.activo === false || b.activo === 0 ? 0 : 1;
+  try {
+    await c.env.DB.batch([
+      c.env.DB.prepare(`UPDATE sectores SET nombre = ?, descripcion = ?, activo = ? WHERE id = ?`).bind(nombre, texto(b.descripcion, 300), activo, id),
+      auditar(c.env.DB, c.get('usuario').email, 'editar', 'sector', id, { nombre, activo }),
+    ]);
+  } catch (e) {
+    if (String(e).includes('UNIQUE')) throw new ErrorUsuario('Ya existe un sector con ese nombre', 409);
+    throw e;
+  }
   return c.json({ ok: true });
+});
+
+/**
+ * Eliminar un sector. Si tiene clientes, hay que decir a dónde pasan (otro sector o "sin sector");
+ * se mueven y se elimina en una sola operación.
+ */
+r.delete('/sectores/:id{[0-9]+}', requiere('catalogos:escribir'), async (c) => {
+  const id = Number(c.req.param('id'));
+  const b = await c.req.json<Record<string, unknown>>().catch(() => ({} as Record<string, unknown>));
+  exigirConfirmacion(b);
+  const sector = await c.env.DB.prepare(`SELECT nombre, (SELECT COUNT(*) FROM clientes WHERE sector_id = ?) AS usos FROM sectores WHERE id = ?`)
+    .bind(id, id).first<{ nombre: string; usos: number }>();
+  if (!sector) throw new ErrorUsuario('Sector no encontrado', 404);
+  let destino: number | null = null;
+  if (sector.usos > 0) {
+    if (b.mover_a === undefined || b.mover_a === '') {
+      throw new ErrorUsuario(`"${sector.nombre}" tiene ${sector.usos} cliente(s). Elija a qué sector pasan antes de eliminarlo.`, 409, { mover_a: 'Elija un sector' });
+    }
+    if (b.mover_a !== 'ninguno') {
+      destino = Number(b.mover_a);
+      if (!destino || destino === id || !(await c.env.DB.prepare(`SELECT 1 FROM sectores WHERE id = ?`).bind(destino).first())) {
+        throw new ErrorUsuario('El sector de destino no es válido', 400, { mover_a: 'No válido' });
+      }
+    }
+  }
+  await c.env.DB.batch([
+    c.env.DB.prepare(`UPDATE clientes SET sector_id = ?, actualizado_en = ? WHERE sector_id = ?`).bind(destino, ahora(), id),
+    c.env.DB.prepare(`DELETE FROM sectores WHERE id = ?`).bind(id),
+    auditar(c.env.DB, c.get('usuario').email, 'eliminar', 'sector', id, { nombre: sector.nombre, clientes_movidos: sector.usos, a: destino ?? 'sin sector' }),
+  ]);
+  return c.json({ ok: true, clientes_movidos: sector.usos });
 });
 
 // ---------- Usuarios ----------

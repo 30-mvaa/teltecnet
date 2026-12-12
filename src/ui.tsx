@@ -159,3 +159,38 @@ export function Confirmar({ titulo, mensaje, textoBoton = 'Confirmar', peligro, 
     </Modal>
   );
 }
+
+/**
+ * Confirmación para acciones que no se pueden deshacer: el botón se activa solo al escribir ELIMINAR.
+ * `children` permite agregar opciones (por ejemplo, a qué sector pasan los clientes).
+ */
+export function ConfirmarEliminar({ titulo, mensaje, children, bloqueado, onEliminar, onCerrar }: {
+  titulo: string; mensaje: ReactNode; children?: ReactNode; bloqueado?: boolean;
+  onEliminar: (confirmacion: string) => Promise<void>; onCerrar: () => void;
+}) {
+  const [texto, setTexto] = useState('');
+  const [enviando, setEnviando] = useState(false);
+  const [error, setError] = useState('');
+  const listo = texto.trim().toLowerCase() === 'eliminar' && !bloqueado;
+  async function eliminar() {
+    if (!listo) return;
+    setEnviando(true); setError('');
+    try { await onEliminar(texto.trim()); onCerrar(); } catch (e) { setError((e as Error).message); setEnviando(false); }
+  }
+  return (
+    <Modal titulo={titulo} onCerrar={onCerrar} ancho={480} pie={<>
+      <button className="btn btn-sec" onClick={onCerrar}>Cancelar</button>
+      <button className="btn btn-peligro" disabled={!listo || enviando} onClick={eliminar}>{enviando ? 'Eliminando…' : 'Eliminar'}</button>
+    </>}>
+      <div>{mensaje}</div>
+      {children}
+      {!bloqueado && (
+        <Campo etiqueta="Para confirmar, escriba ELIMINAR">
+          <input value={texto} onChange={(e) => setTexto(e.target.value)} autoFocus autoComplete="off" placeholder="ELIMINAR"
+            onKeyDown={(e) => { if (e.key === 'Enter') eliminar(); }} />
+        </Campo>
+      )}
+      {error && <p className="error">{error}</p>}
+    </Modal>
+  );
+}

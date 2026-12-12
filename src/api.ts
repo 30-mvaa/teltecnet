@@ -36,7 +36,7 @@ export const api = {
   get: <T>(url: string) => pedir<T>('GET', url),
   post: <T>(url: string, cuerpo?: unknown) => pedir<T>('POST', url, cuerpo ?? {}),
   put: <T>(url: string, cuerpo?: unknown) => pedir<T>('PUT', url, cuerpo ?? {}),
-  del: <T>(url: string) => pedir<T>('DELETE', url),
+  del: <T>(url: string, cuerpo?: unknown) => pedir<T>('DELETE', url, cuerpo),
   subir: <T>(url: string, archivo: File) => pedir<T>('POST', url, archivo, archivo.type),
 };
 
@@ -85,5 +85,5 @@ export const ACCESOS: [string, string][] = [
   ['configuracion', 'Configuración'],
   ['auditoria', 'Auditoría'],
 ];
-export interface Plan { id: number; nombre: string; precio_centavos: number; descripcion: string | null; activo: number; clientes: number }
-export interface Sector { id: number; nombre: string; descripcion: string | null; activo: number; clientes: number }
+export interface Plan { id: number; nombre: string; precio_centavos: number; descripcion: string | null; activo: number; clientes: number; usos?: number }
+export interface Sector { id: number; nombre: string; descripcion: string | null; activo: number; clientes: number; usos?: number }
