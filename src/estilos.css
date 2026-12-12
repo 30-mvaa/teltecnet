@@ -276,7 +276,7 @@ tfoot td { font-weight: 700; background: #f9fafb; }
 @keyframes llenar { to { background: linear-gradient(180deg, var(--verde), var(--cian)); box-shadow: 0 0 10px rgba(91, 226, 42, .6); } }
 
 /* Logo que se forma */
-.intro-logo { position: relative; width: min(88vw, 780px); aspect-ratio: 2052 / 757; }
+.intro-logo { position: relative; width: min(88vw, 780px); aspect-ratio: 960 / 368; }
 .logo-capa { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; user-select: none; -webkit-user-drag: none; }
 .logo-base { animation: formar 2.6s cubic-bezier(.25, .6, .25, 1) 3s forwards, brillo 2.6s ease-in-out 5.8s infinite; }
 @keyframes formar {
