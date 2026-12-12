@@ -107,7 +107,7 @@ Para publicar cambios después: `npm run publicar` otra vez (o solo `npm run dep
 - Sin `AUTH_SECRET` (32+ caracteres) el ingreso queda bloqueado (error 503): nunca funciona con una clave por defecto.
 - El chat id de Telegram de cada usuario se guarda **cifrado** (AES-256-GCM, clave derivada de `AUTH_SECRET`), más un hash (HMAC) solo para impedir que un Telegram quede en dos usuarios. Si alguien copia la base, no obtiene los números; el panel tampoco los muestra a nadie. (No se usa solo un hash porque el servidor necesita el número para enviar los códigos.) Si cambia `AUTH_SECRET`, hay que volver a vincular los Telegram.
 - El token del bot es uno solo para todo el sistema y vive como secreto cifrado en Cloudflare, nunca en la base ni en el código.
-- `DEV_MOSTRAR_CODIGO` y `DEV_USER_EMAIL` solo funcionan en `localhost`; `.dev.vars` no se sube a Cloudflare.
+- El código de ingreso **solo viaja por Telegram**: el servidor nunca lo devuelve ni se muestra en pantalla, tampoco en local. En la base se guarda solo su hash. `.dev.vars` no se sube a Cloudflare.
 - El panel envía cabeceras de seguridad (CSP, HSTS, no se puede incrustar en otra página, no se indexa en buscadores).
 - Solo hay una dirección pública: las direcciones de vista previa por versión están desactivadas.
 - Registros de errores: Cloudflare → Workers & Pages → teltecnet → Logs.
@@ -120,13 +120,11 @@ npm run db:local                                  # crea la base local
 # (opcional) cargar datos del sistema anterior:
 #   python3 scripts/migrar_desde_postgres.py datos/anterior.sql datos/migracion.sql
 #   npx wrangler d1 execute teltec --local --file datos/migracion.sql
-printf "DEV_MOSTRAR_CODIGO=1\n" > .dev.vars        # ver el código en pantalla (sin Telegram)
+cp .dev.vars.example .dev.vars                     # y ponga el token del bot y una AUTH_SECRET
 npm run build && npx wrangler dev                 # http://localhost:8787
 ```
 
-- Con `DEV_MOSTRAR_CODIGO=1` el código aparece en la pantalla de ingreso en lugar de enviarse por Telegram. Sirve para cualquier usuario activo de la base local.
-- Con `DEV_USER_EMAIL=correo` se entra directo sin código.
-- Ambas opciones **solo funcionan en localhost**; publicadas en Cloudflare se ignoran.
+- En local también se ingresa con el código que llega por Telegram (su usuario debe tener el Telegram vinculado). No hay atajos para entrar sin código.
 - Para trabajar en las pantallas con recarga automática: `npx wrangler dev` en una terminal y `npm run dev` en otra (http://localhost:5173).
 
 ## Respaldos

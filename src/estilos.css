@@ -361,7 +361,6 @@ tfoot td { font-weight: 700; background: #f9fafb; }
 .btn-telegram:hover { background: linear-gradient(135deg, #1b8cc2, var(--azul)); }
 .login-aviso { margin: 0; background: var(--azul-claro); border-radius: 10px; padding: .7rem .85rem; font-size: .9rem; }
 .login-error { margin: 0; background: var(--peligro-claro); color: var(--peligro); border-radius: 10px; padding: .7rem .85rem; font-size: .9rem; }
-.login-local { margin: 0; background: var(--alerta-claro); color: var(--alerta); border-radius: 10px; padding: .6rem .85rem; font-size: .88rem; }
 .login-ayuda { margin: 0; color: var(--suave); font-size: .83rem; text-align: center; }
 .login-enlaces { display: flex; justify-content: space-between; gap: 1rem; font-size: .9rem; }
 .login-enlaces .enlace:disabled { color: var(--suave); text-decoration: none; cursor: default; }

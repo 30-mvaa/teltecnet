@@ -7,8 +7,6 @@ export interface Env {
   TELEGRAM_BOT_USERNAME?: string; // opcional; si falta se consulta al bot
   TELEGRAM_WEBHOOK_SECRET?: string;
   // Solo desarrollo local (se ignoran fuera de localhost)
-  DEV_USER_EMAIL?: string;       // entrar sin código
-  DEV_MOSTRAR_CODIGO?: string;   // "1" = mostrar el código en pantalla en lugar de enviarlo
 }
 
 export interface Usuario {

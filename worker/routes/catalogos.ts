@@ -3,7 +3,7 @@ import { Hono } from 'hono';
 import type { AppEnv, Usuario } from '../types';
 import { requiere } from '../middleware';
 import { ErrorUsuario, aCentavos, auditar, emailValido, texto } from '../lib/util';
-import { esLocal, permisosDe } from '../lib/auth';
+import { permisosDe } from '../lib/auth';
 import { crearEnlaceTelegram, nombreDelBot } from './auth';
 import { TIENE_TELEGRAM, chatIdValido, duenoDelTelegram, sentenciasGuardarTelegram } from '../lib/cifrado';
 import { enviarTelegram } from '../lib/telegram';
@@ -133,10 +133,6 @@ async function comprobarChatId(c: Context<AppEnv>, valor: unknown, nombre: strin
   const envio = await enviarTelegram(c.env, chat,
     `👋 Hola ${nombre.split(' ')[0]}. Este Telegram quedó registrado para ingresar al panel de TelTec Net con el correo ${email}.\nAquí te llegarán tus códigos de ingreso.`);
   if (!envio.ok) {
-    if (esLocal(c.req.raw) && c.env.DEV_MOSTRAR_CODIGO === '1') {
-      console.warn('Desarrollo local: no se pudo escribir a ese chat id, se guarda igual.', envio.error);
-      return chat;
-    }
     const bot = await nombreDelBot(c.env).then((n) => `@${n}`).catch(() => 'de TelTec Net');
     throw new ErrorUsuario(`Telegram no pudo escribirle a ese chat id. Pida a la persona que abra el bot ${bot}, pulse "Iniciar" y vuelva a intentar. Revise también el número.`,
       400, { telegram_chat_id: 'El bot no puede escribirle' });

@@ -11,7 +11,6 @@ export default function Login({ onEntrar, aviso }: { onEntrar: () => void; aviso
   const [error, setError] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [espera, setEspera] = useState(0);
-  const [codigoLocal, setCodigoLocal] = useState('');
   const refCodigo = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -24,10 +23,9 @@ export default function Login({ onEntrar, aviso }: { onEntrar: () => void; aviso
     e?.preventDefault();
     setEnviando(true); setError('');
     try {
-      const r = await api.post<{ mensaje: string; codigo_local?: string }>('/auth/codigo', { email });
+      const r = await api.post<{ mensaje: string }>('/auth/codigo', { email });
       try { localStorage.setItem('tt_ultimo_correo', email.trim().toLowerCase()); } catch { /* sin almacenamiento */ }
       setMensaje(r.mensaje);
-      setCodigoLocal(r.codigo_local ?? '');
       setPaso('codigo');
       setCodigo('');
       setEspera(60);
@@ -77,7 +75,6 @@ export default function Login({ onEntrar, aviso }: { onEntrar: () => void; aviso
         ) : (
           <form onSubmit={(e) => { e.preventDefault(); entrar(); }} className="login-form">
             <p className="login-aviso">{mensaje}<br /><strong>{email}</strong></p>
-            {codigoLocal && <p className="login-local">Modo local: tu código es <strong>{codigoLocal}</strong></p>}
             <label className="campo">
               <span>Código de Telegram</span>
               <input ref={refCodigo} className="input-codigo" value={codigo} inputMode="numeric" autoComplete="one-time-code"

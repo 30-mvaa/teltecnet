@@ -120,11 +120,6 @@ export async function cerrarSesion(db: D1Database, req: Request) {
 
 /** Usuario de la sesión actual, o null. */
 export async function usuarioDeLaPeticion(req: Request, env: Env): Promise<Usuario | null> {
-  // Modo desarrollo: solo en localhost y solo si DEV_USER_EMAIL está definido.
-  if (env.DEV_USER_EMAIL && esLocal(req)) {
-    return env.DB.prepare(`SELECT id, email, nombre, rol, activo, (telegram_cifrado IS NOT NULL OR telegram_chat_id IS NOT NULL) AS tiene_telegram FROM usuarios WHERE email = ? AND activo = 1`)
-      .bind(env.DEV_USER_EMAIL.toLowerCase()).first<Usuario>();
-  }
   const token = leerCookie(req, COOKIE);
   if (!token || token.length > 100) return null;
   const hash = await sha256(token);

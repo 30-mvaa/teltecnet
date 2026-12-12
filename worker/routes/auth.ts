@@ -3,7 +3,7 @@ import { Hono } from 'hono';
 import type { AppEnv, Env } from '../types';
 import {
   CODIGO_INTENTOS, CODIGO_MINUTOS, ahoraSeg, cerrarSesion, codigoAleatorio, cookieSesion, crearSesion,
-  esLocal, hashCodigo, iguales, sha256, tokenAleatorio,
+  hashCodigo, iguales, sha256, tokenAleatorio,
 } from '../lib/auth';
 import { ErrorUsuario, auditar, emailValido } from '../lib/util';
 import { enviarTelegram } from '../lib/telegram';
@@ -29,10 +29,9 @@ r.post('/codigo', async (c) => {
   const u = await c.env.DB.prepare(`SELECT id, nombre, telegram_cifrado, telegram_chat_id FROM usuarios WHERE email = ? AND activo = 1`)
     .bind(correo).first<FilaTelegram & { nombre: string }>();
   const chat = u ? await chatDelUsuario(c.env, c.req.raw, u) : null;
-  // Solo en la computadora del desarrollador (localhost) se puede ver el código en pantalla, sin Telegram.
-  const devMostrar = esLocal(c.req.raw) && c.env.DEV_MOSTRAR_CODIGO === '1';
   // Respuesta igual exista o no el correo (no revela quién tiene cuenta).
-  if (!u || (!chat && !devMostrar)) {
+  // El código SOLO viaja por Telegram: nunca se devuelve ni se muestra en pantalla.
+  if (!u || !chat) {
     // Se registra igual el intento para el límite por IP.
     if (u) await c.env.DB.prepare(`INSERT INTO login_codigos (usuario_id, codigo_hash, expira, usado, ip, creado) VALUES (?, '', ?, 1, ?, ?)`).bind(u.id, t, ip, t).run();
     return c.json({ ok: true, mensaje: MENSAJE_GENERICO });
@@ -46,13 +45,11 @@ r.post('/codigo', async (c) => {
     c.env.DB.prepare(`INSERT INTO login_codigos (usuario_id, codigo_hash, expira, ip, creado) VALUES (?, ?, ?, ?, ?)`)
       .bind(u.id, await hashCodigo(c.env, c.req.raw, u.id, codigo), t + CODIGO_MINUTOS * 60, ip, t),
   ]);
-  const envio = !chat ? { ok: false, error: 'sin Telegram' } : await enviarTelegram(c.env, chat,
+  const envio = await enviarTelegram(c.env, chat,
     `🔐 Tu código para entrar al panel de TelTec Net es: ${codigo}\n\nVence en ${CODIGO_MINUTOS} minutos. Si no fuiste tú, ignora este mensaje y avisa al administrador.`);
 
-  const respuesta: Record<string, unknown> = { ok: true, mensaje: MENSAJE_GENERICO };
-  if (devMostrar) respuesta.codigo_local = codigo;
-  else if (!envio.ok) console.error('No se pudo enviar el código por Telegram:', envio.error);
-  return c.json(respuesta);
+  if (!envio.ok) console.error('No se pudo enviar el código por Telegram:', envio.error);
+  return c.json({ ok: true, mensaje: MENSAJE_GENERICO });
 });
 
 r.post('/entrar', async (c) => {
