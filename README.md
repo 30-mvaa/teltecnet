@@ -28,13 +28,21 @@ Corre completo en **Cloudflare, plan gratis**: sin servidores que se duerman ni 
 
 ### Roles
 
-| Permiso | Administrador | Economía | Atención al cliente |
-|---|:-:|:-:|:-:|
-| Ver/crear/editar clientes, cobrar, deudas, avisos, reportes | ✓ | ✓ | ✓ |
-| Borrar clientes, anular pagos | ✓ | | |
-| Gastos, planes, sectores, usuarios, configuración | ✓ | | |
+El sistema necesita **al menos 3 usuarios, uno por rol**, cada uno con su propio Telegram. Configuración → Usuarios avisa qué rol falta y muestra la tabla de accesos; `npm run publicar` ofrece crearlos.
 
-Los permisos se comprueban en el servidor, no solo en el menú.
+| Acceso | Administrador | Economía | Atención al cliente |
+|---|:-:|:-:|:-:|
+| Ver clientes, deudas y enviar avisos | ✓ | ✓ | ✓ |
+| Cobrar | ✓ | ✓ | ✓ |
+| Crear, editar e importar clientes | ✓ | | ✓ |
+| Ver los pagos de todos | ✓ | ✓ | solo los suyos ("Mis cobros") |
+| Anular pagos | ✓ | ✓ | |
+| Reportes y resumen financiero | ✓ | ✓ | |
+| Gastos | ✓ | ✓ | |
+| Borrar clientes | ✓ | | |
+| Planes, sectores, usuarios, configuración y auditoría | ✓ | | |
+
+Los permisos se comprueban en el servidor en cada petición, no solo en el menú. Todos pueden abrir el comprobante de un pago para reimprimirlo.
 
 ## Reglas de cobro
 

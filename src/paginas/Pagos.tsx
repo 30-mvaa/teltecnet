@@ -39,7 +39,10 @@ export default function Pagos() {
   return (
     <>
       <div className="cabecera">
-        <div><h1>Pagos</h1><p>{lista.datos ? `${lista.datos.total} pago(s) · total válido ${usd(lista.datos.suma_centavos)}` : ' '}</p></div>
+        <div>
+          <h1>{lista.datos?.solo_mios ? 'Mis cobros' : 'Pagos'}</h1>
+          <p>{lista.datos ? `${lista.datos.total} pago(s) · total válido ${usd(lista.datos.suma_centavos)}${lista.datos.solo_mios ? ' · solo los que usted registró' : ''}` : ' '}</p>
+        </div>
         <div className="acciones">
           <button className="btn btn-sec" onClick={exportar}>Exportar Excel</button>
           <Link className="btn" to="/cobrar">+ Cobrar</Link>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, ROLES, usd, type Plan, type Sector } from '../api';
+import { ACCESOS, api, ROLES, usd, type Plan, type Sector } from '../api';
 import { Campo, Cargando, ErrorCaja, Estado, Modal, useCarga, useSesion, useToast } from '../ui';
 
 const PESTANAS = ['General', 'Planes', 'Sectores', 'Usuarios', 'Auditoría'] as const;
@@ -158,12 +158,23 @@ function Sectores() {
   );
 }
 
+const AYUDA_ROL: Record<string, string> = {
+  administrador: 'Todo: clientes, cobros, anulaciones, reportes, gastos, planes, sectores, usuarios, configuración y auditoría.',
+  economia: 'Dinero: cobrar, ver todos los pagos, anular pagos, reportes y gastos. Ve clientes y deudas, pero no los crea ni edita.',
+  atencion_cliente: 'Clientes: crear, editar e importar clientes, cobrar, deudas y avisos. Solo ve los cobros que registró; sin reportes, gastos ni anulaciones.',
+};
+
 interface UsuarioFila { id: number; email: string; nombre: string; rol: string; activo: number; creado_en: string; tiene_telegram: number; telegram_chat_id?: string }
 
 function Usuarios() {
   const yo = useSesion();
   const toast = useToast();
   const { datos, error, recargar } = useCarga(() => api.get<UsuarioFila[]>('/usuarios'), []);
+  const roles = useCarga(() => api.get<Record<string, string[]>>('/roles'), []);
+  const [verAccesos, setVerAccesos] = useState(false);
+  // Se necesita al menos un usuario activo de cada rol, cada uno con su Telegram para poder ingresar.
+  const faltan = datos ? Object.keys(ROLES).filter((r) => !datos.some((u) => u.rol === r && u.activo)) : [];
+  const sinTelegram = datos ? datos.filter((u) => u.activo && !u.tiene_telegram) : [];
   const [editar, setEditar] = useState<Partial<UsuarioFila> | null>(null);
   const [enlace, setEnlace] = useState<{ usuario: UsuarioFila; enlace: string } | null>(null);
   async function generarEnlace(u: UsuarioFila) {
@@ -187,7 +198,46 @@ function Usuarios() {
   return (
     <>
       <p className="nota">Cada usuario entra con su correo y un código que le llega por <strong>Telegram</strong>. Al crearlo puede escribir su <strong>chat id</strong>, o después pulsar “Enlace Telegram” y enviarle ese enlace. El chat id se guarda <strong>cifrado</strong>: nadie puede verlo, ni el administrador.</p>
-      <div className="acciones" style={{ margin: '.8rem 0' }}><button className="btn" onClick={() => setEditar({ rol: 'atencion_cliente', activo: 1 })}>+ Nuevo usuario</button></div>
+      {faltan.length > 0 && (
+        <p className="sin-conexion" style={{ marginTop: '.8rem' }}>
+          ⚠ Falta crear un usuario para: <strong>{faltan.map((r) => ROLES[r]).join(', ')}</strong>. El sistema necesita al menos 3 usuarios, uno por rol, cada uno con sus propios accesos.{' '}
+          <button className="btn btn-chico" onClick={() => setEditar({ rol: faltan[0], activo: 1 })}>Crear {ROLES[faltan[0]]}</button>
+        </p>
+      )}
+      {sinTelegram.length > 0 && (
+        <p className="sin-conexion">⚠ Sin Telegram (no pueden ingresar todavía): {sinTelegram.map((u) => u.nombre).join(', ')}. Use “Enlace Telegram” o “Editar” para escribir su chat id.</p>
+      )}
+      <div className="rejilla rejilla-kpi" style={{ margin: '.8rem 0' }}>
+        {Object.entries(ROLES).map(([r, nombre]) => {
+          const activos = datos?.filter((u) => u.rol === r && u.activo) ?? [];
+          const listos = activos.filter((u) => u.tiene_telegram).length;
+          return (
+            <div key={r} className="tarjeta" style={{ display: 'flex', flexDirection: 'column', gap: '.3rem' }}>
+              <span style={{ fontSize: '.85rem', color: 'var(--texto-2, #64748b)' }}>{nombre}</span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '.5rem' }}>
+                <strong style={{ fontSize: '1.4rem' }}>{activos.length}</strong>
+                <Estado texto={listos ? 'Listo' : activos.length ? 'Sin Telegram' : 'Falta'} tipo={listos ? 'ok' : 'alerta'} />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <div className="acciones" style={{ margin: '.8rem 0' }}>
+        <button className="btn" onClick={() => setEditar({ rol: faltan[0] ?? 'atencion_cliente', activo: 1 })}>+ Nuevo usuario</button>
+        <button className="btn btn-sec" onClick={() => setVerAccesos(!verAccesos)}>{verAccesos ? 'Ocultar' : 'Ver'} accesos por rol</button>
+      </div>
+      {verAccesos && roles.datos && (
+        <div className="tabla-caja" style={{ marginBottom: '1rem' }}>
+          <table>
+            <thead><tr><th>Acceso</th>{Object.values(ROLES).map((n) => <th key={n} style={{ textAlign: 'center' }}>{n}</th>)}</tr></thead>
+            <tbody>{ACCESOS.map(([clave, texto]) => (
+              <tr key={clave}><td>{texto}</td>{Object.keys(ROLES).map((r) => (
+                <td key={r} style={{ textAlign: 'center' }}>{roles.datos![r]?.includes(clave) ? '✓' : '—'}</td>
+              ))}</tr>
+            ))}</tbody>
+          </table>
+        </div>
+      )}
       <div className="tabla-caja">
         <table>
           <thead><tr><th>Nombre</th><th>Correo</th><th>Rol</th><th>Telegram</th><th>Estado</th><th /></tr></thead>
@@ -223,7 +273,7 @@ function Usuarios() {
           <div className="form">
             <Campo etiqueta="Nombre"><input value={editar.nombre ?? ''} onChange={(e) => setEditar({ ...editar, nombre: e.target.value })} autoFocus /></Campo>
             <Campo etiqueta="Correo"><input type="email" value={editar.email ?? ''} disabled={!!editar.id} onChange={(e) => setEditar({ ...editar, email: e.target.value })} /></Campo>
-            <Campo etiqueta="Rol" ayuda="Administrador: todo. Economía y Atención: clientes, cobros, deudas, avisos y reportes (sin gastos, anulaciones ni configuración).">
+            <Campo etiqueta="Rol" ayuda={AYUDA_ROL[editar.rol ?? ''] ?? ''}>
               <select value={editar.rol} onChange={(e) => setEditar({ ...editar, rol: e.target.value })}>
                 {Object.entries(ROLES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
               </select>

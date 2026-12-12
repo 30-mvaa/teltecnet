@@ -1,6 +1,6 @@
 // Planes, sectores, usuarios, configuración y auditoría.
 import { Hono } from 'hono';
-import type { AppEnv } from '../types';
+import type { AppEnv, Usuario } from '../types';
 import { requiere } from '../middleware';
 import { ErrorUsuario, aCentavos, auditar, emailValido, texto } from '../lib/util';
 import { esLocal, permisosDe } from '../lib/auth';
@@ -92,6 +92,9 @@ r.put('/sectores/:id{[0-9]+}', requiere('catalogos:escribir'), async (c) => {
 
 // ---------- Usuarios ----------
 const ROLES = ['administrador', 'economia', 'atencion_cliente'];
+
+/** Accesos de cada rol (para mostrarlos en Configuración → Usuarios). */
+r.get('/roles', requiere('usuarios'), (c) => c.json(Object.fromEntries(ROLES.map((rol) => [rol, permisosDe(rol as Usuario['rol'])]))));
 
 r.get('/usuarios', requiere('usuarios'), async (c) => {
   return c.json((await c.env.DB.prepare(`SELECT id, email, nombre, rol, activo, creado_en, ${TIENE_TELEGRAM} AS tiene_telegram
@@ -224,7 +227,7 @@ r.put('/configuracion', requiere('configuracion'), async (c) => {
 });
 
 // ---------- Auditoría ----------
-r.get('/auditoria', requiere('usuarios'), async (c) => {
+r.get('/auditoria', requiere('auditoria'), async (c) => {
   return c.json((await c.env.DB.prepare(`SELECT * FROM auditoria ORDER BY id DESC LIMIT 200`).all()).results);
 });
 

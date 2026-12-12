@@ -267,6 +267,26 @@ async function main() {
     }
   }
 
+  titulo('Usuarios por rol');
+  // El sistema necesita al menos un usuario por rol (cada uno con sus propios accesos).
+  const ROLES = { administrador: 'Administrador', economia: 'Economía', atencion_cliente: 'Atención al cliente' };
+  const actuales = consulta('SELECT email, rol, activo, (telegram_cifrado IS NOT NULL OR telegram_chat_id IS NOT NULL) AS tg FROM usuarios WHERE activo = 1') ?? [];
+  for (const [rol, nombreRol] of Object.entries(ROLES)) {
+    const delRol = actuales.filter((u) => u.rol === rol);
+    if (delRol.length) {
+      ok(`${nombreRol}: ${delRol.map((u) => `${u.email}${u.tg ? '' : ' (sin Telegram)'}`).join(', ')}`);
+      continue;
+    }
+    aviso(`Falta un usuario de ${nombreRol}.`);
+    if (!(await confirmar(`¿Crearlo ahora?`))) continue;
+    let correo = '';
+    while (!/^[^\s@']+@[^\s@']+\.[^\s@']+$/.test(correo)) correo = (await preguntar(`   Correo (${nombreRol}): `)).toLowerCase();
+    const nombre = (await preguntar(`   Nombre (${nombreRol}): `)) || nombreRol;
+    const r = spawnSync(process.execPath, ['scripts/vincular-telegram.mjs', correo, '--bot', usuarioBot, '--remote', '--crear', nombre, '--rol', rol], { stdio: 'inherit' });
+    if (r.status === 0) ok(`${nombreRol} creado. Envíele el enlace de arriba para que vincule su Telegram.`);
+    else aviso(`No se pudo crear el usuario de ${nombreRol}. Créelo después en Configuración → Usuarios.`);
+  }
+
   titulo('Pruebas');
   const comprobar = async (nombre, fn) => {
     try { const r = await fn(); r === true ? ok(nombre) : aviso(`${nombre}: ${r}`); } catch (e) { aviso(`${nombre}: ${e.message}`); }

@@ -7,19 +7,26 @@ import type { Env, Usuario } from '../types';
 
 type Rol = Usuario['rol'];
 
+// Accesos de cada rol. Se comprueban en el servidor en cada petición (el menú solo los refleja).
+//  - Administrador: todo.
+//  - Economía: dinero. Cobra, ve todos los pagos, anula, reportes y gastos. No crea ni edita clientes.
+//  - Atención al cliente: clientes. Crea y edita clientes, cobra y ve solo los cobros que registró.
+//    Sin reportes financieros, gastos ni anulaciones.
 export const PERMISOS: Record<string, Rol[]> = {
   'clientes:leer': ['administrador', 'economia', 'atencion_cliente'],
-  'clientes:escribir': ['administrador', 'economia', 'atencion_cliente'],
+  'clientes:escribir': ['administrador', 'atencion_cliente'],
   'clientes:borrar': ['administrador'],
   'pagos:registrar': ['administrador', 'economia', 'atencion_cliente'],
-  'pagos:anular': ['administrador'],
+  'pagos:ver_todos': ['administrador', 'economia'],
+  'pagos:anular': ['administrador', 'economia'],
   'deudas:leer': ['administrador', 'economia', 'atencion_cliente'],
-  'reportes:leer': ['administrador', 'economia', 'atencion_cliente'],
   'notificaciones': ['administrador', 'economia', 'atencion_cliente'],
-  'gastos': ['administrador'],
+  'reportes:leer': ['administrador', 'economia'],
+  'gastos': ['administrador', 'economia'],
   'catalogos:escribir': ['administrador'],
   'usuarios': ['administrador'],
   'configuracion': ['administrador'],
+  'auditoria': ['administrador'],
 };
 
 export function puede(usuario: Usuario, permiso: string): boolean {

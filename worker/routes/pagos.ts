@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import type { AppEnv } from '../types';
 import { requiere } from '../middleware';
+import { puede } from '../lib/auth';
 import { ErrorUsuario, aCentavos, auditar, like, normalizar, paginacion, texto } from '../lib/util';
 import { ahora, esFecha, hoy, nombrePeriodo, sumarMeses } from '../lib/fechas';
 import { cuotasFaltantes, generarCuotas, repartir, type PlanTramo } from '../lib/cuotas';
@@ -148,6 +149,10 @@ r.get('/', requiere('pagos:registrar'), async (c) => {
   if (cliente) { where.push('p.cliente_id = ?'); params.push(Number(cliente)); }
   const q = c.req.query('q');
   if (q) { where.push(`(c.busqueda LIKE ? ESCAPE '\\' OR p.numero LIKE ? ESCAPE '\\')`); params.push(like(normalizar(q)), like(q.toUpperCase())); }
+  // Atención al cliente ve solo los cobros que registró (el comprobante de cualquier pago sí, para reimprimirlo).
+  const yo = c.get('usuario');
+  const soloMios = !puede(yo, 'pagos:ver_todos');
+  if (soloMios) { where.push('p.usuario_id = ?'); params.push(yo.id); }
   const base = `FROM pagos p JOIN clientes c ON c.id = p.cliente_id WHERE ${where.join(' AND ')}`;
   const [filas, tot] = await c.env.DB.batch([
     c.env.DB.prepare(`SELECT p.id, p.numero, p.fecha, p.monto_centavos, p.metodo, p.referencia, p.estado, p.cliente_id,
@@ -157,7 +162,7 @@ r.get('/', requiere('pagos:registrar'), async (c) => {
     c.env.DB.prepare(`SELECT COUNT(*) AS n, COALESCE(SUM(CASE WHEN p.estado = 'valido' THEN p.monto_centavos END), 0) AS total ${base}`).bind(...params),
   ]);
   const t = tot.results[0] as { n: number; total: number };
-  return c.json({ datos: filas.results, total: t.n, suma_centavos: t.total, page, size });
+  return c.json({ datos: filas.results, total: t.n, suma_centavos: t.total, page, size, solo_mios: soloMios });
 });
 
 // ---------- Detalle (para el comprobante) ----------

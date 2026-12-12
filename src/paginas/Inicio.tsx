@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { api, fecha, usd } from '../api';
+import { api, fecha, hoyEC, qs, usd, type Paginado } from '../api';
 import { Cargando, ErrorCaja, Kpi, useCarga, usePuede, useSesion } from '../ui';
 import BuscarCliente from './BuscarCliente';
 import { useNavigate } from 'react-router-dom';
@@ -40,6 +40,7 @@ export default function Inicio() {
         </div>
       )}
 
+      {!puede('reportes:leer') && puede('pagos:registrar') && <MisCobrosHoy />}
       {error && <ErrorCaja mensaje={error} onReintentar={recargar} />}
       {cargando && !d && puede('reportes:leer') && <Cargando />}
       {d && (
@@ -72,6 +73,38 @@ export default function Inicio() {
             </div>
           </div>
         </>
+      )}
+    </>
+  );
+}
+
+/** Resumen para quien no ve los reportes financieros (Atención al cliente): solo sus propios cobros de hoy. */
+function MisCobrosHoy() {
+  const h = hoyEC();
+  const { datos, error, recargar } = useCarga(() => api.get<Paginado<{ id: number; numero: string; fecha: string; monto_centavos: number; cliente: string }>>(
+    '/pagos' + qs({ desde: h, hasta: h, estado: 'valido', page: 1, size: 8 })), []);
+  if (error) return <ErrorCaja mensaje={error} onReintentar={recargar} />;
+  if (!datos) return <Cargando />;
+  return (
+    <>
+      <div className="rejilla rejilla-kpi">
+        <Kpi titulo="Mis cobros de hoy" valor={usd(datos.suma_centavos ?? 0)} detalle={`${datos.total} pago(s)`} tono="ok" />
+      </div>
+      {datos.datos.length > 0 && (
+        <div className="tarjeta">
+          <div className="cabecera" style={{ marginBottom: '.5rem' }}>
+            <h3 style={{ margin: 0 }}>Mis últimos cobros</h3>
+            <Link to="/pagos">Ver todos mis cobros</Link>
+          </div>
+          <div className="tabla-caja" style={{ boxShadow: 'none' }}>
+            <table><tbody>{datos.datos.map((p) => (
+              <tr key={p.id}>
+                <td>{p.cliente}<span className="sub">{p.numero}</span></td><td>{fecha(p.fecha)}</td>
+                <td className="num">{usd(p.monto_centavos)}</td><td className="acc"><Link to={`/comprobante/${p.id}`}>Comprobante</Link></td>
+              </tr>
+            ))}</tbody></table>
+          </div>
+        </div>
       )}
     </>
   );

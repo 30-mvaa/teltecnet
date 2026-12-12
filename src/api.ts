@@ -64,6 +64,24 @@ export const ROLES: Record<string, string> = {
 export interface Usuario {
   id: number; email: string; nombre: string; rol: keyof typeof ROLES; permisos: string[]; tiene_telegram: boolean;
 }
-export interface Paginado<T> { datos: T[]; total: number; page: number; size: number; suma_centavos?: number }
+export interface Paginado<T> { datos: T[]; total: number; page: number; size: number; suma_centavos?: number; solo_mios?: boolean }
+
+/** Nombre legible de cada acceso (Configuración → Usuarios → Accesos por rol). */
+export const ACCESOS: [string, string][] = [
+  ['clientes:leer', 'Ver clientes'],
+  ['clientes:escribir', 'Crear, editar e importar clientes'],
+  ['clientes:borrar', 'Borrar clientes'],
+  ['pagos:registrar', 'Cobrar'],
+  ['pagos:ver_todos', 'Ver los pagos de todos (si no, solo los suyos)'],
+  ['pagos:anular', 'Anular pagos'],
+  ['deudas:leer', 'Ver deudas'],
+  ['notificaciones', 'Avisos a clientes'],
+  ['reportes:leer', 'Reportes y resumen financiero'],
+  ['gastos', 'Gastos'],
+  ['catalogos:escribir', 'Planes y sectores'],
+  ['usuarios', 'Usuarios'],
+  ['configuracion', 'Configuración'],
+  ['auditoria', 'Auditoría'],
+];
 export interface Plan { id: number; nombre: string; precio_centavos: number; descripcion: string | null; activo: number; clientes: number }
 export interface Sector { id: number; nombre: string; descripcion: string | null; activo: number; clientes: number }

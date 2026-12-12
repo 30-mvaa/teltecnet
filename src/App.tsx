@@ -40,7 +40,8 @@ function Marco({ usuario, children, onSalir }: { usuario: Usuario; children: Rea
   const enLinea = useEnLinea();
   const loc = useLocation();
   useEffect(() => setAbierto(false), [loc.pathname]);
-  const items = MENU.filter((m) => !m.permiso || usuario.permisos.includes(m.permiso));
+  const items = MENU.filter((m) => !m.permiso || usuario.permisos.includes(m.permiso))
+    .map((m) => (m.ruta === '/pagos' && !usuario.permisos.includes('pagos:ver_todos') ? { ...m, texto: 'Mis cobros' } : m));
   return (
     <div className="app">
       <aside className={`menu ${abierto ? 'menu-abierto' : ''}`}>
