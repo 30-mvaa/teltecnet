@@ -8,3 +8,5 @@ dist/
 datos/
 *.sql.gz
 migracion-datos.sql
+# Copias de seguridad (datos personales)
+respaldos/

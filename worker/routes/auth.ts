@@ -42,7 +42,7 @@ r.post('/codigo', async (c) => {
   await c.env.DB.batch([
     c.env.DB.prepare(`UPDATE login_codigos SET usado = 1 WHERE usuario_id = ? AND usado = 0`).bind(u.id),
     c.env.DB.prepare(`INSERT INTO login_codigos (usuario_id, codigo_hash, expira, ip, creado) VALUES (?, ?, ?, ?, ?)`)
-      .bind(u.id, await hashCodigo(c.env, u.id, codigo), t + CODIGO_MINUTOS * 60, ip, t),
+      .bind(u.id, await hashCodigo(c.env, c.req.raw, u.id, codigo), t + CODIGO_MINUTOS * 60, ip, t),
   ]);
   const envio = !u.telegram_chat_id ? { ok: false, error: 'sin Telegram' } : await enviarTelegram(c.env, u.telegram_chat_id,
     `🔐 Tu código para entrar al panel de TelTec Net es: ${codigo}\n\nVence en ${CODIGO_MINUTOS} minutos. Si no fuiste tú, ignora este mensaje y avisa al administrador.`);
@@ -66,7 +66,7 @@ r.post('/entrar', async (c) => {
     .first<{ usuario_id: number; nombre: string; email: string; telegram_chat_id: string | null; id: number; codigo_hash: string; intentos: number }>();
   if (!fila) throw new ErrorUsuario('El código venció o no es válido. Pida uno nuevo.', 401);
 
-  const correcto = iguales(await hashCodigo(c.env, fila.usuario_id, codigo), fila.codigo_hash);
+  const correcto = iguales(await hashCodigo(c.env, c.req.raw, fila.usuario_id, codigo), fila.codigo_hash);
   if (!correcto) {
     const intentos = fila.intentos + 1;
     await c.env.DB.prepare(`UPDATE login_codigos SET intentos = ?, usado = ? WHERE id = ?`)

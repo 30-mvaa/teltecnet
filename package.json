@@ -11,7 +11,9 @@
     "deploy": "npm run build && wrangler deploy",
     "db:crear": "wrangler d1 migrations apply teltec --remote",
     "db:local": "wrangler d1 migrations apply teltec --local",
-    "typecheck": "tsc -b"
+    "typecheck": "tsc -b",
+    "publicar": "node scripts/publicar.mjs",
+    "respaldo": "node scripts/respaldo.mjs"
   },
   "dependencies": {
     "hono": "^4.13.24",
@@ -30,5 +32,8 @@
     "typescript": "^7.0.2",
     "vite": "^6.4.6",
     "wrangler": "^4.173.1"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

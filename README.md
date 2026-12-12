@@ -46,87 +46,61 @@ Los permisos se comprueban en el servidor, no solo en el menú.
 
 ---
 
-## Instalación paso a paso
+## Publicar en Cloudflare (producción)
 
-Necesita: una cuenta gratis en [Cloudflare](https://dash.cloudflare.com/sign-up), [Node.js 20 o superior](https://nodejs.org) y Python 3 (solo para migrar los datos).
+Necesita: una cuenta gratis en [Cloudflare](https://dash.cloudflare.com/sign-up), [Node.js 20 o superior](https://nodejs.org) y un bot de Telegram (créelo con [@BotFather](https://t.me/BotFather) → `/newbot`). **No reutilice el token del bot anterior que estuvo en GitHub: revóquelo con `/revoke`.**
 
-### 1. Preparar el proyecto
-
-```bash
-npm install
-npx wrangler login          # abre el navegador para autorizar su cuenta de Cloudflare
-```
-
-### 2. Crear la base de datos
-
-```bash
-npx wrangler d1 create teltec
-```
-
-Copie el `database_id` que aparece y péguelo en `wrangler.jsonc` (reemplace `REEMPLAZAR-CON-EL-ID-DE-TU-BASE-D1`). Luego cree las tablas:
-
-```bash
-npm run db:crear
-```
-
-### 3. Pasar los datos del sistema anterior (Neon)
+### 1. (Opcional) Traer los datos del sistema anterior
 
 ```bash
 mkdir -p datos
 pg_dump "postgresql://USUARIO:CLAVE@HOST/neondb?sslmode=require" --data-only --no-owner \
   -t clientes -t planes -t sectores -t clientes_planes -t pagos -t gastos -t usuarios > datos/anterior.sql
-python3 scripts/migrar_desde_postgres.py datos/anterior.sql migracion-datos.sql
-npx wrangler d1 execute teltec --remote --file migracion-datos.sql
+python3 scripts/migrar_desde_postgres.py datos/anterior.sql datos/migracion.sql
 ```
 
 El script muestra cuántos clientes, pagos y cuotas pasó y la deuda total, para compararla con el sistema anterior.
-**La carpeta `datos/` y `migracion-datos.sql` tienen datos personales: no se suben a git (están en `.gitignore`). Bórrelos cuando termine.**
+Hágalo justo antes de publicar, para no perder pagos registrados en el sistema viejo.
+**La carpeta `datos/` tiene datos personales: no se sube a git (está en `.gitignore`). Bórrela cuando termine.**
 
-### 4. Crear el bot de Telegram (lo usa el ingreso y los avisos)
-
-1. En Telegram, hable con [@BotFather](https://t.me/BotFather), envíe `/newbot` y guarde el **token** y el **nombre de usuario** del bot. **Si el token anterior estuvo en GitHub, no lo reutilice: revóquelo con `/revoke`.**
-2. Ponga el nombre de usuario del bot (sin @) en `wrangler.jsonc` → `TELEGRAM_BOT_USERNAME`.
-3. Guarde los secretos (no van en `wrangler.jsonc`):
-   ```bash
-   npx wrangler secret put AUTH_SECRET               # una clave larga inventada (40+ caracteres)
-   npx wrangler secret put TELEGRAM_BOT_TOKEN
-   npx wrangler secret put TELEGRAM_WEBHOOK_SECRET   # otra clave inventada, solo letras y números
-   ```
-
-### 5. Publicar
+### 2. Publicar
 
 ```bash
-npm run deploy
+npm install
+npm run publicar
 ```
 
-Se publica en `https://teltecnet.<su-subdominio>.workers.dev`. Conecte el bot a esa dirección (reemplace los valores):
+El asistente hace todo y se puede repetir cuando quiera (lo que ya está hecho se salta):
 
-```bash
-curl "https://api.telegram.org/bot<TOKEN>/setWebhook?url=https://teltecnet.<su-subdominio>.workers.dev/telegram/webhook&secret_token=<TELEGRAM_WEBHOOK_SECRET>"
-```
+1. Inicia sesión en Cloudflare (abre el navegador la primera vez).
+2. Crea la base D1 `teltec` y pone su id en `wrangler.jsonc`.
+3. Crea o actualiza las tablas.
+4. Si la base está vacía, ofrece cargar `datos/migracion.sql`.
+5. Comprueba el bot de Telegram (toma el token de `.dev.vars` o se lo pide sin mostrarlo).
+6. Compila y publica en `https://teltecnet.<su-subdominio>.workers.dev`.
+7. Guarda los secretos en Cloudflare: `AUTH_SECRET` (se genera solo), `TELEGRAM_BOT_TOKEN` y `TELEGRAM_WEBHOOK_SECRET`. Nunca quedan en el proyecto.
+8. Conecta el bot con el panel (webhook).
+9. Vincula el Telegram del administrador (copia el de sus pruebas locales o le da un enlace `t.me/...`).
+10. Comprueba que el panel, la API, la base y el bot respondan.
 
-### 6. Vincular el Telegram del primer administrador
+Para publicar cambios después: `npm run publicar` otra vez (o solo `npm run deploy` si no cambió nada más).
 
-```bash
-node scripts/vincular-telegram.mjs su-correo@gmail.com --bot NombreDelBot --remote
-```
+### 3. Después de publicar
 
-(Si su usuario no existe en la base, agregue `--crear "Su Nombre"` y se crea como administrador.)
-El comando muestra un enlace `https://t.me/...`: ábralo en su teléfono y pulse **Iniciar**. Listo: entre al panel con su correo y el código que le llegará.
+- **Otros usuarios**: Configuración → Usuarios → Nuevo usuario → **Enlace Telegram**, y envíele ese enlace (vale 24 horas, un solo uso).
+- **Clientes**: escriben `/start` al bot y luego su cédula para recibir avisos de pago y comprobantes.
+- **Avisos automáticos**: Configuración → General (se crean cada día a las 9:00 y se envían por tandas cada hora, de 8:00 a 20:00).
+- **App en el teléfono**: abra la dirección publicada y toque **Descargar app móvil**.
+- **Dominio propio** (opcional, ej. `panel.teltecnet.com`): Cloudflare → Workers & Pages → teltecnet → Settings → Domains & Routes.
+- **Comprobantes de gastos** (opcional): `npx wrangler r2 bucket create teltec-archivos`, quite el comentario de `r2_buckets` en `wrangler.jsonc` y publique de nuevo.
 
-Para los demás usuarios: **Configuración → Usuarios → Nuevo usuario**, luego **Enlace Telegram** y envíele ese enlace (vale 24 horas y un solo uso).
-Los clientes, en cambio, escriben `/start` al bot y luego su cédula para recibir avisos de pago y comprobantes.
-En **Configuración → General** puede activar los avisos automáticos (se crean cada día a las 9:00 y se envían por tandas cada hora).
+### Seguridad en producción
 
-### 7. Comprobantes de gastos (opcional)
-
-```bash
-npx wrangler r2 bucket create teltec-archivos
-```
-
-Quite el comentario de `r2_buckets` en `wrangler.jsonc` y vuelva a publicar.
-
----
+- Sin `AUTH_SECRET` (32+ caracteres) el ingreso queda bloqueado (error 503): nunca funciona con una clave por defecto.
+- `DEV_MOSTRAR_CODIGO` y `DEV_USER_EMAIL` solo funcionan en `localhost`; `.dev.vars` no se sube a Cloudflare.
+- El panel envía cabeceras de seguridad (CSP, HSTS, no se puede incrustar en otra página, no se indexa en buscadores).
+- Solo hay una dirección pública: las direcciones de vista previa por versión están desactivadas.
+- Registros de errores: Cloudflare → Workers & Pages → teltecnet → Logs.
 
 ## Desarrollo local
 
@@ -148,7 +122,7 @@ npm run build && npx wrangler dev                 # http://localhost:8787
 ## Respaldos
 
 - D1 guarda 7 días de historial: **Workers & Pages → D1 → teltec → Time Travel** para restaurar a cualquier minuto.
-- Copia completa cuando quiera: `npx wrangler d1 export teltec --remote --output respaldo.sql` (guárdela fuera del repositorio).
+- Copia completa cuando quiera: `npm run respaldo` → `respaldos/teltec-AAAAMMDD-HHMM.sql` (no se sube a git; guárdela en un lugar seguro).
 
 ## Límites del plan gratis
 

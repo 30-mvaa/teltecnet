@@ -15,8 +15,10 @@
     {
       "binding": "DB",
       "database_name": "teltec",
-      // Reemplazar por el id que muestra: npx wrangler d1 create teltec
+      // Base publicada en Cloudflare. `npm run publicar` pone aquí el id real.
       "database_id": "REEMPLAZAR-CON-EL-ID-DE-TU-BASE-D1",
+      // Base local de pruebas (wrangler dev). No cambiar: con este nombre están guardados los datos locales.
+      "preview_database_id": "REEMPLAZAR-CON-EL-ID-DE-TU-BASE-D1",
       "migrations_dir": "migrations"
     }
   ],
@@ -27,5 +29,8 @@
   "vars": {
     "TELEGRAM_BOT_USERNAME": ""
   },
+  // Solo la dirección principal; sin direcciones de vista previa por versión.
+  "workers_dev": true,
+  "preview_urls": false,
   "observability": { "enabled": true }
 }

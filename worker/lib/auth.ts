@@ -2,6 +2,7 @@
 // - El código vence en 5 minutos, permite 5 intentos y se guarda solo su hash.
 // - La sesión es una cookie HttpOnly (el navegador no puede leerla con JavaScript).
 // - Se guarda solo el hash del token de sesión: si alguien copia la base, no puede entrar.
+import { HTTPException } from 'hono/http-exception';
 import type { Env, Usuario } from '../types';
 
 type Rol = Usuario['rol'];
@@ -64,18 +65,24 @@ export function iguales(a: string, b: string): boolean {
   return d === 0;
 }
 
-/** Clave secreta del servidor (pimienta) para los hashes de códigos. */
-export function secreto(env: Env): string {
-  return env.AUTH_SECRET || 'solo-desarrollo-local';
+/**
+ * Clave secreta del servidor (pimienta) para los hashes de códigos.
+ * Publicado, sin AUTH_SECRET no se puede ingresar (falla cerrado). En localhost basta una clave fija.
+ */
+export function secreto(env: Env, req: Request): string {
+  if (env.AUTH_SECRET && env.AUTH_SECRET.length >= 32) return env.AUTH_SECRET;
+  if (esLocal(req)) return 'solo-desarrollo-local';
+  console.error('Falta el secreto AUTH_SECRET (mínimo 32 caracteres): npx wrangler secret put AUTH_SECRET');
+  throw new HTTPException(503, { message: 'El servidor no está configurado. Avise al administrador.' });
 }
 
-export function hashCodigo(env: Env, usuarioId: number, codigo: string) {
-  return sha256(`${usuarioId}:${codigo}:${secreto(env)}`);
+export function hashCodigo(env: Env, req: Request, usuarioId: number, codigo: string) {
+  return sha256(`${usuarioId}:${codigo}:${secreto(env, req)}`);
 }
 
 export function esLocal(req: Request): boolean {
   const h = new URL(req.url).hostname;
-  return h === 'localhost' || h === '127.0.0.1';
+  return h === 'localhost' || h === '127.0.0.1' || h === '[::1]';
 }
 
 export function cookieSesion(req: Request, token: string, maxAge: number): string {
