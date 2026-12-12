@@ -5,6 +5,9 @@ import { Cargando, Modal, SesionCtx, ToastProvider } from './ui';
 import Intro from './Intro';
 import Login from './Login';
 import Inicio from './paginas/Inicio';
+import { useEnLinea, useInstalacion } from './instalar';
+
+const DescargarApp = lazy(() => import('./DescargarApp'));
 
 // Cada sección se descarga solo cuando se abre.
 const Clientes = lazy(() => import('./paginas/Clientes'));
@@ -32,6 +35,9 @@ const MENU: { ruta: string; texto: string; icono: string; permiso?: string }[] =
 function Marco({ usuario, children, onSalir }: { usuario: Usuario; children: React.ReactNode; onSalir: () => void }) {
   const [abierto, setAbierto] = useState(false);
   const [enlace, setEnlace] = useState<string | null>(null);
+  const [descargar, setDescargar] = useState(false);
+  const { instalada } = useInstalacion();
+  const enLinea = useEnLinea();
   const loc = useLocation();
   useEffect(() => setAbierto(false), [loc.pathname]);
   const items = MENU.filter((m) => !m.permiso || usuario.permisos.includes(m.permiso));
@@ -45,6 +51,11 @@ function Marco({ usuario, children, onSalir }: { usuario: Usuario; children: Rea
               <span className="icono" aria-hidden>{m.icono}</span>{m.texto}
             </NavLink>
           ))}
+          {!instalada && (
+            <button className="menu-app" onClick={() => { setAbierto(false); setDescargar(true); }}>
+              <span className="icono" aria-hidden>📱</span>Descargar app móvil
+            </button>
+          )}
         </nav>
         <div className="usuario">
           <strong>{usuario.nombre}</strong>
@@ -68,11 +79,31 @@ function Marco({ usuario, children, onSalir }: { usuario: Usuario; children: Rea
           )}
         </Modal>
       )}
+      {descargar && <Suspense fallback={null}><DescargarApp onCerrar={() => setDescargar(false)} /></Suspense>}
       <main className="contenido">
-        <button className="btn-menu" onClick={() => setAbierto(true)} aria-label="Abrir menú">☰</button>
+        {!enLinea && <div className="sin-conexion" role="alert">Sin conexión a internet. Para cobrar o guardar cambios necesita señal; inténtelo de nuevo al reconectar.</div>}
+        <div className="barra-superior">
+          <button className="btn-menu" onClick={() => setAbierto(true)} aria-label="Abrir menú">☰</button>
+          <img src="/logo-chico.webp" alt="TelTec Net" className="logo-movil" />
+        </div>
         <Suspense fallback={<Cargando />}>{children}</Suspense>
       </main>
+      <BarraInferior usuario={usuario} onMenu={() => setAbierto(true)} />
     </div>
+  );
+}
+
+/** Navegación inferior en el teléfono: lo más usado a un toque. */
+function BarraInferior({ usuario, onMenu }: { usuario: Usuario; onMenu: () => void }) {
+  const p = (x: string) => usuario.permisos.includes(x);
+  return (
+    <nav className="barra-inferior" aria-label="Navegación rápida">
+      <NavLink to="/" end><span aria-hidden>⌂</span>Inicio</NavLink>
+      {p('pagos:registrar') && <NavLink to="/cobrar" className="cobrar"><span aria-hidden>💵</span>Cobrar</NavLink>}
+      {p('clientes:leer') && <NavLink to="/clientes"><span aria-hidden>👥</span>Clientes</NavLink>}
+      {p('deudas:leer') && <NavLink to="/deudas"><span aria-hidden>⏰</span>Deudas</NavLink>}
+      <button onClick={onMenu}><span aria-hidden>☰</span>Más</button>
+    </nav>
   );
 }
 

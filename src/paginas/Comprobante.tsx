@@ -60,6 +60,12 @@ export default function Comprobante() {
       </div>
       <div className="solo-pantalla">
         <button className="btn btn-sec" onClick={() => nav(-1)}>‹ Volver</button>
+        {'share' in navigator && (
+          <button className="btn btn-sec" onClick={() => navigator.share({
+            title: `Comprobante ${p.numero}`,
+            text: `${d.empresa.nombre || 'TelTec Net'}\nComprobante de pago N.º ${p.numero}${p.estado === 'anulado' ? ' (ANULADO)' : ''}\nCliente: ${p.nombres} ${p.apellidos}\nFecha: ${fecha(p.fecha)}\n${d.detalle.map((q) => `• ${q.nombre}: ${usd(q.monto_centavos)}`).join('\n')}\nTOTAL: ${usd(p.monto_centavos)}\n¡Gracias por su pago!`,
+          }).catch(() => {})}>Compartir</button>
+        )}
         <button className="btn" onClick={() => window.print()}>Imprimir / Guardar PDF</button>
       </div>
     </>

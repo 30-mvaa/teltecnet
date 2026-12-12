@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, ApiError, fecha, hoyEC, periodoNombre, qs, usd, type Paginado, type Plan, type Sector } from '../api';
 import { Campo, Cargando, Confirmar, ErrorCaja, Estado, Modal, Paginador, Vacio, useCarga, useDebounce, usePuede, useToast } from '../ui';
 import { exportarExcel, leerArchivo } from '../excel';
@@ -24,7 +24,9 @@ export default function Clientes() {
   const [filtros, setFiltros] = useState({ estado: 'activo', sector: '', plan: '', deuda: '' });
   const [page, setPage] = useState(1);
   const [size, setSize] = useState(25);
-  const [editar, setEditar] = useState<Cliente | 'nuevo' | null>(null);
+  const [params, setParams] = useSearchParams();
+  // Acceso directo "Nuevo cliente" (desde el ícono de la app): /clientes?nuevo=1
+  const [editar, setEditar] = useState<Cliente | 'nuevo' | null>(() => (params.get('nuevo') && puede('clientes:escribir') ? 'nuevo' : null));
   const [importar, setImportar] = useState(false);
   const [exportando, setExportando] = useState(false);
   const toast = useToast();
@@ -131,7 +133,8 @@ export default function Clientes() {
       )}
 
       {editar && <FormCliente cliente={editar === 'nuevo' ? null : editar} planes={planes} sectores={sectores}
-        onCerrar={() => setEditar(null)} onGuardado={() => { setEditar(null); lista.recargar(); }} />}
+        onCerrar={() => { setEditar(null); if (params.get('nuevo')) setParams({}, { replace: true }); }}
+        onGuardado={() => { setEditar(null); if (params.get('nuevo')) setParams({}, { replace: true }); lista.recargar(); }} />}
       {importar && <ImportarClientes onCerrar={() => setImportar(false)} onListo={lista.recargar} />}
       {id && <DetalleCliente id={Number(id)} planes={planes} sectores={sectores} onCerrar={() => nav('/clientes')}
         onCambio={lista.recargar} onEditar={(c) => setEditar(c)} />}

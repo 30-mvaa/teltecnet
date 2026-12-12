@@ -32,7 +32,10 @@ export default function Inicio() {
 
       {puede('pagos:registrar') && (
         <div className="tarjeta" style={{ marginBottom: '1rem' }}>
-          <h3>Cobro rápido</h3>
+          <div className="cabecera" style={{ marginBottom: '.5rem' }}>
+            <h3 style={{ margin: 0 }}>Cobro rápido</h3>
+            {puede('clientes:escribir') && <Link className="btn btn-sec btn-chico" to="/clientes?nuevo=1">+ Nuevo cliente</Link>}
+          </div>
           <BuscarCliente onElegir={(c) => nav(`/cobrar/${c.id}`)} placeholder="Escriba nombre o cédula del cliente para cobrar…" />
         </div>
       )}

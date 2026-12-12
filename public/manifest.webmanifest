@@ -1,0 +1,23 @@
+{
+  "name": "TelTec Net · Panel",
+  "short_name": "TelTec Net",
+  "description": "Cobros, clientes y deudas de TelTec Net desde el teléfono.",
+  "lang": "es-EC",
+  "id": "/",
+  "start_url": "/?app=1",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#030b26",
+  "theme_color": "#030b26",
+  "categories": ["business", "finance"],
+  "icons": [
+    { "src": "/icono-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icono-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Cobrar", "short_name": "Cobrar", "url": "/cobrar", "icons": [{ "src": "/icono-192.png", "sizes": "192x192" }] },
+    { "name": "Nuevo cliente", "short_name": "Cliente", "url": "/clientes?nuevo=1", "icons": [{ "src": "/icono-192.png", "sizes": "192x192" }] }
+  ]
+}

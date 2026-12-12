@@ -23,6 +23,7 @@ Corre completo en **Cloudflare, plan gratis**: sin servidores que se duerman ni 
 - **Reportes**: recaudado, facturado, eficiencia de cobro, gastos y utilidad mes a mes; deuda por sector.
 - **Entrada animada**: una antena capta la señal y el logo se construye poco a poco (~5 s). Al terminar aparece el botón **Iniciar**, que lleva al ingreso. Se muestra al abrir la app y al cerrar sesión. Abrir o recargar la app cierra la sesión anterior: siempre se pide el código.
 - **Ingreso**: se escribe el correo, llega un código por Telegram y con ese código se entra. El código vence en 5 minutos y permite 5 intentos; la sesión dura 12 horas (3 horas sin uso la cierran). Cada ingreso se avisa por Telegram.
+- **App móvil**: el botón **Descargar app móvil** (en el menú) instala el panel en Android o iPhone con su propio ícono, a pantalla completa y con barra inferior (Inicio, Cobrar, Clientes, Deudas). Desde la computadora muestra un código QR para abrirlo en el teléfono. Mantener presionado el ícono ofrece accesos directos a *Cobrar* y *Nuevo cliente*. Los comprobantes se pueden **Compartir** (WhatsApp, etc.). La app necesita internet para cobrar y registrar: así no quedan pagos sin guardar ni duplicados.
 - **Configuración**: datos de la empresa, reglas de avisos, planes, sectores, usuarios y auditoría (quién hizo qué).
 
 ### Roles
