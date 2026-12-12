@@ -43,7 +43,7 @@ export default function DescargarApp({ onCerrar }: { onCerrar: () => void }) {
       {!instalada && !puedeInstalar && sistema === 'ios' && (
         <ol className="pasos">
           <li>Abra esta página en <strong>Safari</strong>.</li>
-          <li>Toque el botón <strong>Compartir</strong> <span aria-hidden>⎋</span> (cuadro con flecha hacia arriba).</li>
+          <li>Toque el botón <strong>Compartir</strong> <IconoCompartir /> (cuadro con flecha hacia arriba, en la barra de abajo).</li>
           <li>Elija <strong>“Agregar a pantalla de inicio”</strong> y luego <strong>Agregar</strong>.</li>
         </ol>
       )}
@@ -73,5 +73,16 @@ export default function DescargarApp({ onCerrar }: { onCerrar: () => void }) {
       )}
       <p className="sub">Los cobros y registros necesitan internet: así nunca quedan pagos sin guardar ni duplicados.</p>
     </Modal>
+  );
+}
+
+/** Ícono "Compartir" de Safari en iPhone (cuadro con flecha hacia arriba). */
+function IconoCompartir() {
+  return (
+    <svg aria-hidden width="17" height="20" viewBox="0 0 17 20" fill="none" stroke="#0a84ff" strokeWidth="1.8"
+      strokeLinecap="round" strokeLinejoin="round" style={{ verticalAlign: '-3px', margin: '0 2px' }}>
+      <path d="M8.5 1.5v11M4.8 5.2 8.5 1.5l3.7 3.7" />
+      <path d="M5.5 8H3a1.5 1.5 0 0 0-1.5 1.5v7A1.5 1.5 0 0 0 3 18h11a1.5 1.5 0 0 0 1.5-1.5v-7A1.5 1.5 0 0 0 14 8h-2.5" />
+    </svg>
   );
 }
