@@ -158,7 +158,7 @@ function Sectores() {
   );
 }
 
-interface UsuarioFila { id: number; email: string; nombre: string; rol: string; activo: number; creado_en: string; tiene_telegram: number }
+interface UsuarioFila { id: number; email: string; nombre: string; rol: string; activo: number; creado_en: string; tiene_telegram: number; telegram_chat_id?: string }
 
 function Usuarios() {
   const yo = useSesion();
@@ -177,14 +177,16 @@ function Usuarios() {
   async function guardar() {
     if (!editar) return;
     try {
-      if (editar.id) await api.put(`/usuarios/${editar.id}`, editar); else await api.post('/usuarios', editar);
-      toast('Usuario guardado'); setEditar(null); recargar();
+      const datosUsuario = { ...editar, telegram_chat_id: editar.telegram_chat_id?.trim() || undefined };
+      if (editar.id) await api.put(`/usuarios/${editar.id}`, datosUsuario); else await api.post('/usuarios', datosUsuario);
+      toast(datosUsuario.telegram_chat_id ? 'Usuario guardado. Le llegó un mensaje de bienvenida por Telegram.' : 'Usuario guardado');
+      setEditar(null); recargar();
     } catch (e) { toast((e as Error).message, 'error'); }
   }
   if (error) return <ErrorCaja mensaje={error} onReintentar={recargar} />;
   return (
     <>
-      <p className="nota">Cada usuario entra con su correo y un código que le llega por <strong>Telegram</strong>. Después de crearlo, pulse “Enlace Telegram” y envíele ese enlace: al abrirlo en su teléfono queda vinculado.</p>
+      <p className="nota">Cada usuario entra con su correo y un código que le llega por <strong>Telegram</strong>. Al crearlo puede escribir su <strong>chat id</strong>, o después pulsar “Enlace Telegram” y enviarle ese enlace. El chat id se guarda <strong>cifrado</strong>: nadie puede verlo, ni el administrador.</p>
       <div className="acciones" style={{ margin: '.8rem 0' }}><button className="btn" onClick={() => setEditar({ rol: 'atencion_cliente', activo: 1 })}>+ Nuevo usuario</button></div>
       <div className="tabla-caja">
         <table>
@@ -225,6 +227,12 @@ function Usuarios() {
               <select value={editar.rol} onChange={(e) => setEditar({ ...editar, rol: e.target.value })}>
                 {Object.entries(ROLES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
               </select>
+            </Campo>
+            <Campo etiqueta={editar.id ? 'Cambiar chat id de Telegram (opcional)' : 'Chat id de Telegram'}
+              ayuda={<>Antes, la persona abre el bot de TelTec en Telegram y pulsa <strong>Iniciar</strong>. Para saber su chat id, escribe a <strong>@userinfobot</strong> (es el número “Id”). Se comprueba enviándole un mensaje y se guarda cifrado. {editar.id ? 'Déjelo vacío para no cambiarlo.' : 'Si lo deja vacío, use “Enlace Telegram” después.'}</>}>
+              <input inputMode="numeric" autoComplete="off" maxLength={20}
+                placeholder={editar.id && editar.tiene_telegram ? '•••••••• (vinculado)' : 'Ej. 123456789'}
+                value={editar.telegram_chat_id ?? ''} onChange={(e) => setEditar({ ...editar, telegram_chat_id: e.target.value.replace(/\D/g, '') })} />
             </Campo>
             {editar.id && (
               <Campo etiqueta="Acceso">

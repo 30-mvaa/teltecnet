@@ -7,6 +7,7 @@ import {
 } from '../lib/auth';
 import { ErrorUsuario, auditar, emailValido } from '../lib/util';
 import { enviarTelegram } from '../lib/telegram';
+import { chatDelUsuario, sentenciasGuardarTelegram, type FilaTelegram } from '../lib/cifrado';
 import { ahora } from '../lib/fechas';
 
 const r = new Hono<AppEnv>();
@@ -25,12 +26,13 @@ r.post('/codigo', async (c) => {
   const porIp = await c.env.DB.prepare(`SELECT COUNT(*) AS n FROM login_codigos WHERE ip = ? AND creado > ?`).bind(ip, t - 900).first<{ n: number }>();
   if ((porIp?.n ?? 0) >= MAX_CODIGOS_POR_IP) throw new ErrorUsuario('Demasiados intentos. Espere 15 minutos.', 429);
 
-  const u = await c.env.DB.prepare(`SELECT id, nombre, telegram_chat_id FROM usuarios WHERE email = ? AND activo = 1`)
-    .bind(correo).first<{ id: number; nombre: string; telegram_chat_id: string | null }>();
+  const u = await c.env.DB.prepare(`SELECT id, nombre, telegram_cifrado, telegram_chat_id FROM usuarios WHERE email = ? AND activo = 1`)
+    .bind(correo).first<FilaTelegram & { nombre: string }>();
+  const chat = u ? await chatDelUsuario(c.env, c.req.raw, u) : null;
   // Solo en la computadora del desarrollador (localhost) se puede ver el código en pantalla, sin Telegram.
   const devMostrar = esLocal(c.req.raw) && c.env.DEV_MOSTRAR_CODIGO === '1';
   // Respuesta igual exista o no el correo (no revela quién tiene cuenta).
-  if (!u || (!u.telegram_chat_id && !devMostrar)) {
+  if (!u || (!chat && !devMostrar)) {
     // Se registra igual el intento para el límite por IP.
     if (u) await c.env.DB.prepare(`INSERT INTO login_codigos (usuario_id, codigo_hash, expira, usado, ip, creado) VALUES (?, '', ?, 1, ?, ?)`).bind(u.id, t, ip, t).run();
     return c.json({ ok: true, mensaje: MENSAJE_GENERICO });
@@ -44,7 +46,7 @@ r.post('/codigo', async (c) => {
     c.env.DB.prepare(`INSERT INTO login_codigos (usuario_id, codigo_hash, expira, ip, creado) VALUES (?, ?, ?, ?, ?)`)
       .bind(u.id, await hashCodigo(c.env, c.req.raw, u.id, codigo), t + CODIGO_MINUTOS * 60, ip, t),
   ]);
-  const envio = !u.telegram_chat_id ? { ok: false, error: 'sin Telegram' } : await enviarTelegram(c.env, u.telegram_chat_id,
+  const envio = !chat ? { ok: false, error: 'sin Telegram' } : await enviarTelegram(c.env, chat,
     `🔐 Tu código para entrar al panel de TelTec Net es: ${codigo}\n\nVence en ${CODIGO_MINUTOS} minutos. Si no fuiste tú, ignora este mensaje y avisa al administrador.`);
 
   const respuesta: Record<string, unknown> = { ok: true, mensaje: MENSAJE_GENERICO };
@@ -59,11 +61,11 @@ r.post('/entrar', async (c) => {
   const codigo = String(b.codigo ?? '').replace(/\D/g, '');
   if (!emailValido(correo) || codigo.length !== 6) throw new ErrorUsuario('Escriba el código de 6 dígitos');
   const t = ahoraSeg();
-  const fila = await c.env.DB.prepare(`SELECT u.id AS usuario_id, u.nombre, u.email, u.telegram_chat_id, lc.id, lc.codigo_hash, lc.intentos
+  const fila = await c.env.DB.prepare(`SELECT u.id AS usuario_id, u.nombre, u.email, u.telegram_cifrado, u.telegram_chat_id, lc.id, lc.codigo_hash, lc.intentos
       FROM usuarios u JOIN login_codigos lc ON lc.usuario_id = u.id
       WHERE u.email = ? AND u.activo = 1 AND lc.usado = 0 AND lc.expira > ?
       ORDER BY lc.id DESC LIMIT 1`).bind(correo, t)
-    .first<{ usuario_id: number; nombre: string; email: string; telegram_chat_id: string | null; id: number; codigo_hash: string; intentos: number }>();
+    .first<{ usuario_id: number; nombre: string; email: string; telegram_cifrado: string | null; telegram_chat_id: string | null; id: number; codigo_hash: string; intentos: number }>();
   if (!fila) throw new ErrorUsuario('El código venció o no es válido. Pida uno nuevo.', 401);
 
   const correcto = iguales(await hashCodigo(c.env, c.req.raw, fila.usuario_id, codigo), fila.codigo_hash);
@@ -78,8 +80,9 @@ r.post('/entrar', async (c) => {
   await c.env.DB.prepare(`UPDATE login_codigos SET usado = 1 WHERE id = ?`).bind(fila.id).run();
   const { token, maxAge } = await crearSesion(c.env.DB, fila.usuario_id, c.req.raw);
   await auditar(c.env.DB, fila.email, 'ingreso', 'sesion', fila.usuario_id, { ip: c.req.header('CF-Connecting-IP') ?? 'local' }).run();
-  if (fila.telegram_chat_id) {
-    c.executionCtx.waitUntil(enviarTelegram(c.env, fila.telegram_chat_id,
+  const chat = await chatDelUsuario(c.env, c.req.raw, { id: fila.usuario_id, telegram_cifrado: fila.telegram_cifrado, telegram_chat_id: fila.telegram_chat_id });
+  if (chat) {
+    c.executionCtx.waitUntil(enviarTelegram(c.env, chat,
       `✅ Ingresaste al panel de TelTec Net (${ahora().slice(0, 16)}).\nSi no fuiste tú, avisa de inmediato al administrador.`));
   }
   c.header('Set-Cookie', cookieSesion(c.req.raw, token, maxAge));
@@ -121,14 +124,13 @@ export async function crearEnlaceTelegram(env: Env, usuarioId: number): Promise<
 }
 
 /** Lo llama el webhook cuando alguien abre el enlace (/start u_TOKEN). */
-export async function completarVinculo(env: Env, token: string, chatId: string): Promise<string> {
+export async function completarVinculo(env: Env, req: Request, token: string, chatId: string): Promise<string> {
   const v = await env.DB.prepare(`SELECT v.usuario_id, u.nombre FROM vinculos_telegram v JOIN usuarios u ON u.id = v.usuario_id
       WHERE v.token_hash = ? AND v.expira > ? AND u.activo = 1`).bind(await sha256(token), ahoraSeg())
     .first<{ usuario_id: number; nombre: string }>();
   if (!v) return 'Este enlace ya se usó o venció. Pida uno nuevo al administrador del panel.';
   await env.DB.batch([
-    env.DB.prepare(`UPDATE usuarios SET telegram_chat_id = NULL WHERE telegram_chat_id = ? AND id <> ?`).bind(chatId, v.usuario_id),
-    env.DB.prepare(`UPDATE usuarios SET telegram_chat_id = ? WHERE id = ?`).bind(chatId, v.usuario_id),
+    ...(await sentenciasGuardarTelegram(env, req, v.usuario_id, chatId)),
     env.DB.prepare(`DELETE FROM vinculos_telegram WHERE usuario_id = ?`).bind(v.usuario_id),
   ]);
   return `✅ Listo, ${v.nombre.split(' ')[0]}. Tu Telegram quedó vinculado al panel de TelTec Net.\nAquí recibirás tus códigos para ingresar.`;

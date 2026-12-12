@@ -3,14 +3,17 @@ import { Hono } from 'hono';
 import type { AppEnv } from '../types';
 import { requiere } from '../middleware';
 import { ErrorUsuario, aCentavos, auditar, emailValido, texto } from '../lib/util';
-import { permisosDe } from '../lib/auth';
-import { crearEnlaceTelegram } from './auth';
+import { esLocal, permisosDe } from '../lib/auth';
+import { crearEnlaceTelegram, nombreDelBot } from './auth';
+import { TIENE_TELEGRAM, chatIdValido, duenoDelTelegram, sentenciasGuardarTelegram } from '../lib/cifrado';
+import { enviarTelegram } from '../lib/telegram';
+import type { Context } from 'hono';
 
 const r = new Hono<AppEnv>();
 
 r.get('/yo', (c) => {
-  const { telegram_chat_id, ...u } = c.get('usuario');
-  return c.json({ ...u, tiene_telegram: Boolean(telegram_chat_id), permisos: permisosDe(u.rol) });
+  const u = c.get('usuario');
+  return c.json({ ...u, tiene_telegram: Boolean(u.tiene_telegram), permisos: permisosDe(u.rol) });
 });
 
 /** Enlace para que el propio usuario vincule su Telegram. */
@@ -91,7 +94,7 @@ r.put('/sectores/:id{[0-9]+}', requiere('catalogos:escribir'), async (c) => {
 const ROLES = ['administrador', 'economia', 'atencion_cliente'];
 
 r.get('/usuarios', requiere('usuarios'), async (c) => {
-  return c.json((await c.env.DB.prepare(`SELECT id, email, nombre, rol, activo, creado_en, (telegram_chat_id IS NOT NULL) AS tiene_telegram
+  return c.json((await c.env.DB.prepare(`SELECT id, email, nombre, rol, activo, creado_en, ${TIENE_TELEGRAM} AS tiene_telegram
       FROM usuarios ORDER BY activo DESC, nombre`).all()).results);
 });
 
@@ -106,12 +109,37 @@ r.post('/usuarios/:id{[0-9]+}/telegram', requiere('usuarios'), async (c) => {
 r.delete('/usuarios/:id{[0-9]+}/telegram', requiere('usuarios'), async (c) => {
   const id = Number(c.req.param('id'));
   await c.env.DB.batch([
-    c.env.DB.prepare(`UPDATE usuarios SET telegram_chat_id = NULL WHERE id = ?`).bind(id),
+    c.env.DB.prepare(`UPDATE usuarios SET telegram_cifrado = NULL, telegram_hash = NULL, telegram_chat_id = NULL WHERE id = ?`).bind(id),
     c.env.DB.prepare(`DELETE FROM sesiones WHERE usuario_id = ?`).bind(id),
     auditar(c.env.DB, c.get('usuario').email, 'quitar_telegram', 'usuario', id),
   ]);
   return c.json({ ok: true });
 });
+
+/**
+ * Comprueba el chat id escrito a mano: formato, que no lo tenga otro usuario y que el bot pueda escribirle
+ * (le envía un mensaje de bienvenida). Devuelve el chat id listo para guardar cifrado, o null si se dejó vacío.
+ */
+async function comprobarChatId(c: Context<AppEnv>, valor: unknown, nombre: string, email: string, excepto = 0): Promise<string | null> {
+  if (valor === undefined || valor === null || String(valor).trim() === '') return null;
+  const chat = chatIdValido(valor);
+  if (!chat) throw new ErrorUsuario('El chat id de Telegram son solo números (por ejemplo 123456789)', 400, { telegram_chat_id: 'Solo números' });
+  const dueno = await duenoDelTelegram(c.env, c.req.raw, chat, excepto);
+  if (dueno) throw new ErrorUsuario(`Ese Telegram ya está vinculado al usuario ${dueno.email}`, 409, { telegram_chat_id: 'Ya está en uso' });
+  if (!c.env.TELEGRAM_BOT_TOKEN) throw new ErrorUsuario('Telegram no está configurado (falta TELEGRAM_BOT_TOKEN).');
+  const envio = await enviarTelegram(c.env, chat,
+    `👋 Hola ${nombre.split(' ')[0]}. Este Telegram quedó registrado para ingresar al panel de TelTec Net con el correo ${email}.\nAquí te llegarán tus códigos de ingreso.`);
+  if (!envio.ok) {
+    if (esLocal(c.req.raw) && c.env.DEV_MOSTRAR_CODIGO === '1') {
+      console.warn('Desarrollo local: no se pudo escribir a ese chat id, se guarda igual.', envio.error);
+      return chat;
+    }
+    const bot = await nombreDelBot(c.env).then((n) => `@${n}`).catch(() => 'de TelTec Net');
+    throw new ErrorUsuario(`Telegram no pudo escribirle a ese chat id. Pida a la persona que abra el bot ${bot}, pulse "Iniciar" y vuelva a intentar. Revise también el número.`,
+      400, { telegram_chat_id: 'El bot no puede escribirle' });
+  }
+  return chat;
+}
 
 r.post('/usuarios', requiere('usuarios'), async (c) => {
   const b = await c.req.json<Record<string, unknown>>();
@@ -121,12 +149,18 @@ r.post('/usuarios', requiere('usuarios'), async (c) => {
   if (!email || !emailValido(email)) throw new ErrorUsuario('Email no válido');
   if (!nombre) throw new ErrorUsuario('El nombre es requerido');
   if (!ROLES.includes(rol)) throw new ErrorUsuario('Rol no válido');
+  if (await c.env.DB.prepare(`SELECT 1 FROM usuarios WHERE email = ?`).bind(email).first()) throw new ErrorUsuario('Ya existe un usuario con ese email', 409);
+  const chat = await comprobarChatId(c, b.telegram_chat_id, nombre, email);
   try {
     const res = await c.env.DB.prepare(`INSERT INTO usuarios (email, nombre, rol) VALUES (?, ?, ?)`).bind(email, nombre, rol).run();
-    await auditar(c.env.DB, c.get('usuario').email, 'crear', 'usuario', res.meta.last_row_id, { email, rol }).run();
-    return c.json({ id: res.meta.last_row_id }, 201);
+    const id = Number(res.meta.last_row_id);
+    await c.env.DB.batch([
+      ...(chat ? await sentenciasGuardarTelegram(c.env, c.req.raw, id, chat) : []),
+      auditar(c.env.DB, c.get('usuario').email, 'crear', 'usuario', id, { email, rol, telegram: chat ? 'vinculado (cifrado)' : 'sin vincular' }),
+    ]);
+    return c.json({ id, tiene_telegram: Boolean(chat) }, 201);
   } catch (e) {
-    if (String(e).includes('UNIQUE')) throw new ErrorUsuario('Ya existe un usuario con ese email', 409);
+    if (String(e).includes('UNIQUE')) throw new ErrorUsuario('Ya existe un usuario con ese email o ese Telegram', 409);
     throw e;
   }
 });
@@ -143,11 +177,17 @@ r.put('/usuarios/:id{[0-9]+}', requiere('usuarios'), async (c) => {
     const otros = await c.env.DB.prepare(`SELECT COUNT(*) AS n FROM usuarios WHERE rol = 'administrador' AND activo = 1 AND id <> ?`).bind(id).first<{ n: number }>();
     if (!otros?.n) throw new ErrorUsuario('Debe quedar al menos un administrador activo');
   }
+  const actual = await c.env.DB.prepare(`SELECT email FROM usuarios WHERE id = ?`).bind(id).first<{ email: string }>();
+  if (!actual) throw new ErrorUsuario('Usuario no encontrado', 404);
+  const nombre = texto(b.nombre, 100) ?? 'Usuario';
+  // Chat id nuevo (opcional): reemplaza el anterior y cierra sus sesiones abiertas.
+  const chat = await comprobarChatId(c, b.telegram_chat_id, nombre, actual.email, id);
   await c.env.DB.batch([
-    c.env.DB.prepare(`UPDATE usuarios SET nombre = ?, rol = ?, activo = ? WHERE id = ?`).bind(texto(b.nombre, 100) ?? 'Usuario', rol, activo, id),
-    // Sin acceso = se cierran sus sesiones abiertas al instante.
-    c.env.DB.prepare(`DELETE FROM sesiones WHERE usuario_id = ? AND ? = 0`).bind(id, activo),
-    auditar(c.env.DB, yo.email, 'editar', 'usuario', id, { rol, activo }),
+    c.env.DB.prepare(`UPDATE usuarios SET nombre = ?, rol = ?, activo = ? WHERE id = ?`).bind(nombre, rol, activo, id),
+    ...(chat ? await sentenciasGuardarTelegram(c.env, c.req.raw, id, chat) : []),
+    // Sin acceso o Telegram cambiado = se cierran sus sesiones abiertas al instante.
+    c.env.DB.prepare(`DELETE FROM sesiones WHERE usuario_id = ? AND (? = 0 OR ? = 1) AND usuario_id <> ?`).bind(id, activo, chat ? 1 : 0, yo.id),
+    auditar(c.env.DB, yo.email, 'editar', 'usuario', id, chat ? { rol, activo, telegram: 'cambiado (cifrado)' } : { rol, activo }),
   ]);
   return c.json({ ok: true });
 });

@@ -17,7 +17,7 @@ export interface Usuario {
   nombre: string;
   rol: 'administrador' | 'economia' | 'atencion_cliente';
   activo: number;
-  telegram_chat_id?: string | null;
+  tiene_telegram?: number;
 }
 
 export type AppEnv = { Bindings: Env; Variables: { usuario: Usuario } };

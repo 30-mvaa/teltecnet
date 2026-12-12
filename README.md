@@ -87,7 +87,7 @@ Para publicar cambios después: `npm run publicar` otra vez (o solo `npm run dep
 
 ### 3. Después de publicar
 
-- **Otros usuarios**: Configuración → Usuarios → Nuevo usuario → **Enlace Telegram**, y envíele ese enlace (vale 24 horas, un solo uso).
+- **Otros usuarios**: Configuración → Usuarios → **Nuevo usuario**: correo, nombre, rol y su **chat id de Telegram** (la persona primero abre el bot y pulsa *Iniciar*; su chat id lo obtiene escribiendo a @userinfobot). Al guardar, el bot le envía un mensaje de bienvenida para comprobar que el número es correcto. Si no tiene el chat id a mano, deje el campo vacío y use **Enlace Telegram** (vale 24 horas, un solo uso).
 - **Clientes**: escriben `/start` al bot y luego su cédula para recibir avisos de pago y comprobantes.
 - **Avisos automáticos**: Configuración → General (se crean cada día a las 9:00 y se envían por tandas cada hora, de 8:00 a 20:00).
 - **App en el teléfono**: abra la dirección publicada y toque **Descargar app móvil**.
@@ -97,6 +97,8 @@ Para publicar cambios después: `npm run publicar` otra vez (o solo `npm run dep
 ### Seguridad en producción
 
 - Sin `AUTH_SECRET` (32+ caracteres) el ingreso queda bloqueado (error 503): nunca funciona con una clave por defecto.
+- El chat id de Telegram de cada usuario se guarda **cifrado** (AES-256-GCM, clave derivada de `AUTH_SECRET`), más un hash (HMAC) solo para impedir que un Telegram quede en dos usuarios. Si alguien copia la base, no obtiene los números; el panel tampoco los muestra a nadie. (No se usa solo un hash porque el servidor necesita el número para enviar los códigos.) Si cambia `AUTH_SECRET`, hay que volver a vincular los Telegram.
+- El token del bot es uno solo para todo el sistema y vive como secreto cifrado en Cloudflare, nunca en la base ni en el código.
 - `DEV_MOSTRAR_CODIGO` y `DEV_USER_EMAIL` solo funcionan en `localhost`; `.dev.vars` no se sube a Cloudflare.
 - El panel envía cabeceras de seguridad (CSP, HSTS, no se puede incrustar en otra página, no se indexa en buscadores).
 - Solo hay una dirección pública: las direcciones de vista previa por versión están desactivadas.

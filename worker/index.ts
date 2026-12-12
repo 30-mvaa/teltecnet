@@ -15,6 +15,7 @@ import gastos from './routes/gastos';
 import notificaciones from './routes/notificaciones';
 import auth, { completarVinculo } from './routes/auth';
 import { limpiarAuth } from './lib/auth';
+import { cifrarPendientes } from './lib/cifrado';
 
 const app = new Hono<AppEnv>();
 
@@ -40,7 +41,7 @@ app.post('/telegram/webhook', async (c) => {
   const vinculo = textoMsg.match(/^\/start u_([A-Za-z0-9_-]{10,60})$/);
   if (vinculo) {
     // Usuario del panel que abrió su enlace de vinculación.
-    responder(await completarVinculo(c.env, vinculo[1], chatId));
+    responder(await completarVinculo(c.env, c.req.raw, vinculo[1], chatId));
   } else if (textoMsg.startsWith('/start')) {
     responder('👋 ¡Hola! Soy el asistente de TelTec Net.\nPara recibir tus avisos de pago aquí, envíame tu número de cédula (10 dígitos).');
   } else if (/^\d{10}(\d{3})?$/.test(textoMsg)) {
@@ -88,6 +89,7 @@ app.onError((err, c) => {
 // ---------- Tarea programada (cada hora) ----------
 async function tareaProgramada(env: Env) {
   await limpiarAuth(env.DB);
+  await cifrarPendientes(env).catch((e) => console.error('No se pudieron cifrar los Telegram pendientes:', e));
   await generarCuotas(env.DB, 'todos', hoy());
   // Los avisos automáticos se crean una vez al día, a las 9:00 de Ecuador.
   if (horaEC() === 9 && (await avisosAutomaticosActivos(env.DB))) {

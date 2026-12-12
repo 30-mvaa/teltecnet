@@ -82,7 +82,7 @@ export function Modal({ titulo, onCerrar, children, ancho = 560, pie }: {
   );
 }
 
-export function Campo({ etiqueta, error, children, ayuda }: { etiqueta: string; error?: string; children: ReactNode; ayuda?: string }) {
+export function Campo({ etiqueta, error, children, ayuda }: { etiqueta: string; error?: string; children: ReactNode; ayuda?: ReactNode }) {
   return (
     <label className={`campo ${error ? 'campo-error' : ''}`}>
       <span>{etiqueta}</span>

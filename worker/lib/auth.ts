@@ -69,9 +69,9 @@ export function iguales(a: string, b: string): boolean {
  * Clave secreta del servidor (pimienta) para los hashes de códigos.
  * Publicado, sin AUTH_SECRET no se puede ingresar (falla cerrado). En localhost basta una clave fija.
  */
-export function secreto(env: Env, req: Request): string {
+export function secreto(env: Env, req: Request | null): string {
   if (env.AUTH_SECRET && env.AUTH_SECRET.length >= 32) return env.AUTH_SECRET;
-  if (esLocal(req)) return 'solo-desarrollo-local';
+  if (req && esLocal(req)) return 'solo-desarrollo-local';
   console.error('Falta el secreto AUTH_SECRET (mínimo 32 caracteres): npx wrangler secret put AUTH_SECRET');
   throw new HTTPException(503, { message: 'El servidor no está configurado. Avise al administrador.' });
 }
@@ -115,14 +115,14 @@ export async function cerrarSesion(db: D1Database, req: Request) {
 export async function usuarioDeLaPeticion(req: Request, env: Env): Promise<Usuario | null> {
   // Modo desarrollo: solo en localhost y solo si DEV_USER_EMAIL está definido.
   if (env.DEV_USER_EMAIL && esLocal(req)) {
-    return env.DB.prepare(`SELECT id, email, nombre, rol, activo, telegram_chat_id FROM usuarios WHERE email = ? AND activo = 1`)
+    return env.DB.prepare(`SELECT id, email, nombre, rol, activo, (telegram_cifrado IS NOT NULL OR telegram_chat_id IS NOT NULL) AS tiene_telegram FROM usuarios WHERE email = ? AND activo = 1`)
       .bind(env.DEV_USER_EMAIL.toLowerCase()).first<Usuario>();
   }
   const token = leerCookie(req, COOKIE);
   if (!token || token.length > 100) return null;
   const hash = await sha256(token);
   const t = ahoraSeg();
-  const fila = await env.DB.prepare(`SELECT u.id, u.email, u.nombre, u.rol, u.activo, u.telegram_chat_id, s.ultimo_uso
+  const fila = await env.DB.prepare(`SELECT u.id, u.email, u.nombre, u.rol, u.activo, (u.telegram_cifrado IS NOT NULL OR u.telegram_chat_id IS NOT NULL) AS tiene_telegram, s.ultimo_uso
       FROM sesiones s JOIN usuarios u ON u.id = s.usuario_id
       WHERE s.token_hash = ? AND s.expira > ? AND u.activo = 1`).bind(hash, t).first<Usuario & { ultimo_uso: number }>();
   if (!fila) return null;

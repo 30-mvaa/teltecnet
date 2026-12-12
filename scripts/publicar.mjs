@@ -109,6 +109,22 @@ async function telegram(token, metodo, cuerpo) {
   return r.json().catch(() => ({ ok: false, description: `HTTP ${r.status}` }));
 }
 
+/** Lee el chat id cifrado de la base local (con el AUTH_SECRET de .dev.vars). Mismo método que worker/lib/cifrado.ts. */
+async function descifrarLocal(guardado) {
+  try {
+    const s = leerVarsLocales().AUTH_SECRET;
+    const sec = s && s.length >= 32 ? s : 'solo-desarrollo-local';
+    const enc = new TextEncoder();
+    const base = await crypto.subtle.importKey('raw', enc.encode(sec), 'HKDF', false, ['deriveKey']);
+    const clave = await crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: enc.encode('teltec-telegram'), info: enc.encode('cifrado-v1') },
+      base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+    const todo = Buffer.from(guardado.slice(3), 'base64url');
+    return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: todo.subarray(0, 12) }, clave, todo.subarray(12)));
+  } catch {
+    return null;
+  }
+}
+
 // ---------- pasos ----------
 async function main() {
   console.log(negrita('\nTelTec Net · Publicar en Cloudflare\n'));
@@ -228,7 +244,7 @@ async function main() {
   ok(`Webhook → ${url}/telegram/webhook`);
 
   titulo('Administrador');
-  const usuarios = consulta('SELECT id, email, nombre, rol, activo, telegram_chat_id IS NOT NULL AS tg FROM usuarios') ?? [];
+  const usuarios = consulta('SELECT id, email, nombre, rol, activo, (telegram_cifrado IS NOT NULL OR telegram_chat_id IS NOT NULL) AS tg FROM usuarios') ?? [];
   const listos = usuarios.filter((u) => u.activo && u.tg && u.rol === 'administrador');
   if (listos.length) {
     ok(`Ya puede ingresar: ${listos.map((u) => u.email).join(', ')}`);
@@ -238,11 +254,12 @@ async function main() {
     if (email) console.log(`   Administrador: ${email}`);
     while (!/^[^\s@']+@[^\s@']+\.[^\s@']+$/.test(email)) email = (await preguntar('   Correo del administrador: ')).toLowerCase();
     const existe = usuarios.some((u) => u.email === email);
-    const local = consulta(`SELECT telegram_chat_id AS chat FROM usuarios WHERE email = ${sqlTexto(email)} AND telegram_chat_id IS NOT NULL`, '--local')?.[0]?.chat;
+    const filaLocal = consulta(`SELECT telegram_chat_id AS chat, telegram_cifrado AS cifrado FROM usuarios WHERE email = ${sqlTexto(email)}`, '--local')?.[0];
+    const local = filaLocal?.chat || (filaLocal?.cifrado ? await descifrarLocal(filaLocal.cifrado) : null);
     if (existe && local && /^-?\d+$/.test(local) && (await confirmar('¿Usar el mismo Telegram con el que ingresa en las pruebas locales?'))) {
       consulta(`UPDATE usuarios SET telegram_chat_id = ${sqlTexto(local)}, activo = 1 WHERE email = ${sqlTexto(email)}`);
       await telegram(token, 'sendMessage', { chat_id: local, text: `✅ Panel de TelTec Net publicado.\nYa puede ingresar en ${url} con su correo y el código que llegará aquí.` });
-      ok(`Telegram vinculado a ${email} (le llegó un mensaje de confirmación)`);
+      ok(`Telegram vinculado a ${email} (le llegó un mensaje de confirmación). El servidor lo cifra en su primer ingreso o en la próxima hora.`);
     } else {
       const args = ['scripts/vincular-telegram.mjs', email, '--bot', usuarioBot, '--remote'];
       if (!existe) args.push('--crear', (await preguntar('   Nombre del administrador: ')) || 'Administrador');
