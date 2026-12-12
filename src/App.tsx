@@ -6,6 +6,7 @@ import Intro from './Intro';
 import Login from './Login';
 import Inicio from './paginas/Inicio';
 import { useEnLinea, useInstalacion } from './instalar';
+import logoChico from './assets/logo-chico.webp';
 
 const DescargarApp = lazy(() => import('./DescargarApp'));
 
@@ -45,7 +46,7 @@ function Marco({ usuario, children, onSalir }: { usuario: Usuario; children: Rea
   return (
     <div className="app">
       <aside className={`menu ${abierto ? 'menu-abierto' : ''}`}>
-        <div className="marca"><img src="/logo-chico.webp" alt="TelTec Net" /></div>
+        <div className="marca"><img src={logoChico} alt="TelTec Net" /></div>
         <nav>
           {items.map((m) => (
             <NavLink key={m.ruta} to={m.ruta} end={m.ruta === '/'} className={({ isActive }) => (isActive ? 'activo' : '')}>
@@ -85,7 +86,7 @@ function Marco({ usuario, children, onSalir }: { usuario: Usuario; children: Rea
         {!enLinea && <div className="sin-conexion" role="alert">Sin conexión a internet. Para cobrar o guardar cambios necesita señal; inténtelo de nuevo al reconectar.</div>}
         <div className="barra-superior">
           <button className="btn-menu" onClick={() => setAbierto(true)} aria-label="Abrir menú">☰</button>
-          <img src="/logo-chico.webp" alt="TelTec Net" className="logo-movil" />
+          <img src={logoChico} alt="TelTec Net" className="logo-movil" />
         </div>
         <Suspense fallback={<Cargando />}>{children}</Suspense>
       </main>

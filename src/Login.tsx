@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api';
+import logoLogin from './assets/logo-login.webp';
 
 /** Ingreso: correo → código de 6 dígitos que llega por Telegram → entrar. */
 export default function Login({ onEntrar, aviso }: { onEntrar: () => void; aviso?: string }) {
@@ -56,7 +57,7 @@ export default function Login({ onEntrar, aviso }: { onEntrar: () => void; aviso
     <div className="login">
       <div className="login-fondo" aria-hidden />
       <div className="login-caja">
-        <img src="/logo-login.webp" alt="TelTec Net" className="login-logo" width="960" height="368" />
+        <img src={logoLogin} alt="TelTec Net" className="login-logo" width="960" height="368" />
         <h1>Panel de administración</h1>
 
         {paso === 'correo' ? (

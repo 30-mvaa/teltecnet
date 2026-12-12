@@ -2,7 +2,7 @@
 // Guarda SOLO la interfaz (HTML, JS, CSS, imágenes). Nunca guarda datos de la API:
 // clientes, pagos y deudas siempre se piden al servidor (requieren internet).
 const VERSION = 'teltec-v1';
-const BASICOS = ['/', '/logo.webp', '/logo-chico.webp', '/icono-192.png', '/manifest.webmanifest'];
+const BASICOS = ['/', '/icono-192.png', '/manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(BASICOS)).then(() => self.skipWaiting()));

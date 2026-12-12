@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import logo from './assets/logo.webp';
 
 /**
  * Pantalla de entrada: una antena capta la señal (ondas que llegan, barras que se llenan)
@@ -56,9 +57,9 @@ export default function Intro({ onFin }: { onFin: () => void }) {
           <div className="barras">{[0, 1, 2, 3].map((i) => <i key={i} className={`barra barra-${i}`} />)}</div>
         </div>
         <div className="intro-logo">
-          <img src="/logo.webp" alt="" className="logo-capa logo-g1" />
-          <img src="/logo.webp" alt="" className="logo-capa logo-g2" />
-          <img src="/logo.webp" alt="" className="logo-capa logo-base" />
+          <img src={logo} alt="" className="logo-capa logo-g1" />
+          <img src={logo} alt="" className="logo-capa logo-g2" />
+          <img src={logo} alt="" className="logo-capa logo-base" />
           <span className="escaneo" />
           <span className="destello" />
         </div>
