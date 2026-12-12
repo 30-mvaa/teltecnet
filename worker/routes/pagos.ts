@@ -87,14 +87,22 @@ r.post('/', requiere('pagos:registrar'), async (c) => {
   if (monto > totalPendiente) throw new ErrorUsuario(`El monto supera lo pendiente de los meses elegidos ($${(totalPendiente / 100).toFixed(2)})`);
   const { asignaciones } = repartir(monto, elegidas);
 
+  // Saldo con el que queda el cliente: meses vencidos sin pagar, menos lo que cubre este pago.
+  const vencidas = (await c.env.DB.prepare(`SELECT id, monto_centavos - pagado_centavos AS falta FROM cuotas
+      WHERE cliente_id = ? AND estado = 'pendiente' AND vence <= ?`).bind(clienteId, hoy()).all<{ id: number; falta: number }>()).results;
+  const aplicado = new Map(asignaciones.map((a) => [a.cuota_id, a.monto_centavos]));
+  const restantes = vencidas.map((q) => q.falta - (aplicado.get(q.id) ?? 0)).filter((x) => x > 0);
+  const saldo = restantes.reduce((s, x) => s + x, 0);
+  const mesesPendientes = restantes.length;
+
   const u = c.get('usuario');
   const db = c.env.DB;
   const idPago = `(SELECT id FROM pagos WHERE idem_key = ?)`;
   const stmts: D1PreparedStatement[] = [
     db.prepare(`UPDATE contadores SET valor = valor + 1 WHERE nombre = 'pago'`),
-    db.prepare(`INSERT INTO pagos (numero, cliente_id, fecha, monto_centavos, metodo, referencia, observaciones, usuario_id, idem_key, creado_en)
-        VALUES (printf('TT-%06d', (SELECT valor FROM contadores WHERE nombre = 'pago')), ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .bind(clienteId, fecha, monto, metodo, texto(b.referencia, 100), texto(b.observaciones, 500), u.id, idem, ahora()),
+    db.prepare(`INSERT INTO pagos (numero, cliente_id, fecha, monto_centavos, metodo, referencia, observaciones, usuario_id, idem_key, creado_en, saldo_centavos, meses_pendientes)
+        VALUES (printf('TT-%06d', (SELECT valor FROM contadores WHERE nombre = 'pago')), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .bind(clienteId, fecha, monto, metodo, texto(b.referencia, 100), texto(b.observaciones, 500), u.id, idem, ahora(), saldo, mesesPendientes),
   ];
   for (const a of asignaciones) {
     stmts.push(
@@ -105,7 +113,7 @@ r.post('/', requiere('pagos:registrar'), async (c) => {
           WHERE id = ? AND estado = 'pendiente'`).bind(a.monto_centavos, a.monto_centavos, a.cuota_id),
     );
   }
-  stmts.push(auditar(db, u.email, 'registrar', 'pago', null, { cliente_id: clienteId, monto, periodos }));
+  stmts.push(auditar(db, u.email, 'registrar', 'pago', null, { cliente_id: clienteId, monto, periodos, saldo }));
   try {
     await db.batch(stmts);
   } catch (e) {
@@ -122,7 +130,10 @@ r.post('/', requiere('pagos:registrar'), async (c) => {
   // Aviso al cliente por Telegram (si está vinculado), sin demorar la respuesta.
   if (cliente.telegram_chat_id && c.env.TELEGRAM_BOT_TOKEN) {
     const meses = periodos.map(nombrePeriodo).join(', ');
-    const mensaje = `✅ Hola ${String(cliente.nombres).split(' ')[0]}, registramos tu pago de $${(monto / 100).toFixed(2)} (${meses}).\nComprobante: ${pago!.numero}\n¡Gracias! — TelTec Net`;
+    const estadoCuenta = saldo > 0
+      ? `Saldo pendiente: $${(saldo / 100).toFixed(2)} (${mesesPendientes} mes${mesesPendientes === 1 ? '' : 'es'}).`
+      : 'Estás al día. ✅';
+    const mensaje = `✅ Hola ${String(cliente.nombres).split(' ')[0]}, registramos tu pago de $${(monto / 100).toFixed(2)} (${meses}).\nComprobante: ${pago!.numero}\n${estadoCuenta}\n¡Gracias! — TelTec Net`;
     c.executionCtx.waitUntil((async () => {
       const r2 = await enviarTelegram(c.env, cliente.telegram_chat_id, mensaje);
       await db.prepare(`INSERT INTO notificaciones (cliente_id, tipo, canal, mensaje, estado, error, usuario_id, creado_en, enviado_en)
@@ -130,7 +141,7 @@ r.post('/', requiere('pagos:registrar'), async (c) => {
         .bind(clienteId, mensaje, r2.ok ? 'enviada' : 'fallida', r2.error ?? null, u.id, ahora(), r2.ok ? ahora() : null).run();
     })());
   }
-  return c.json(pago, 201);
+  return c.json({ ...pago, saldo_centavos: saldo, meses_pendientes: mesesPendientes }, 201);
 });
 
 // ---------- Listado ----------

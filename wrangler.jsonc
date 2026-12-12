@@ -16,7 +16,7 @@
       "binding": "DB",
       "database_name": "teltec",
       // Base publicada en Cloudflare. `npm run publicar` pone aquí el id real.
-      "database_id": "REEMPLAZAR-CON-EL-ID-DE-TU-BASE-D1",
+      "database_id": "b4626669-de6c-4777-a73c-250b22e80a11",
       // Base local de pruebas (wrangler dev). No cambiar: con este nombre están guardados los datos locales.
       "preview_database_id": "REEMPLAZAR-CON-EL-ID-DE-TU-BASE-D1",
       "migrations_dir": "migrations"
@@ -27,7 +27,7 @@
   "triggers": { "crons": ["0 * * * *"] },
   // Secretos (no van aquí): npx wrangler secret put AUTH_SECRET / TELEGRAM_BOT_TOKEN / TELEGRAM_WEBHOOK_SECRET
   "vars": {
-    "TELEGRAM_BOT_USERNAME": ""
+    "TELEGRAM_BOT_USERNAME": "Fgbadminbot"
   },
   // Solo la dirección principal; sin direcciones de vista previa por versión.
   "workers_dev": true,

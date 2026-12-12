@@ -49,6 +49,16 @@ function FormCobro({ clienteId }: { clienteId: number }) {
 
   const total = useMemo(() => (d?.cuotas ?? []).filter((q) => sel.has(q.periodo)).reduce((s, q) => s + q.monto_centavos - q.pagado_centavos, 0), [d, sel]);
   const monto = montoManual ? Math.round(Number(montoManual.replace(',', '.')) * 100) : total;
+  const r = useMemo(() => resumen(d?.cuotas ?? [], sel, Number.isNaN(monto) ? 0 : Math.max(0, Math.min(monto, total))), [d, sel, monto, total]);
+
+  /** Selecciona los primeros N meses (los más antiguos primero). */
+  function elegirCantidad(n: number) {
+    if (!d) return;
+    const max = d.cuotas.length;
+    const k = Math.max(0, Math.min(max, n));
+    setSel(new Set(d.cuotas.slice(0, k).map((q) => q.periodo)));
+    setMontoManual('');
+  }
 
   function alternar(periodo: string) {
     if (!d) return;
@@ -95,7 +105,11 @@ function FormCobro({ clienteId }: { clienteId: number }) {
           <Link to="/cobrar" className="btn btn-sec btn-chico">Cambiar cliente</Link>
         </div>
         {c.estado !== 'activo' && <p className="nota">Cliente {c.estado}: no se generan cuotas nuevas.</p>}
-        <p>Deuda actual: <strong className={d.deuda_centavos ? 'error' : ''}>{usd(d.deuda_centavos)}</strong></p>
+        <div className={`estado-cuenta ${r.mesesDebe ? 'debe' : 'al-dia'}`}>
+          {r.mesesDebe
+            ? <>Debe <strong>{r.mesesDebe} {r.mesesDebe === 1 ? 'mes' : 'meses'}</strong> · <strong>{usd(d.deuda_centavos)}</strong></>
+            : <>✓ Está al día</>}
+        </div>
         <div className="lista-cuotas">
           {d.cuotas.map((q) => (
             <label key={q.periodo} className={`cuota ${sel.has(q.periodo) ? 'sel' : ''}`}>
@@ -111,8 +125,32 @@ function FormCobro({ clienteId }: { clienteId: number }) {
 
       <div className="tarjeta">
         <h3>Pago</h3>
-        <p className="sub" style={{ marginTop: 0 }}>{sel.size} mes(es) seleccionado(s)</p>
-        <div className="total-cobro">{usd(monto)}</div>
+        <Campo etiqueta="¿Cuántos meses paga?">
+          <div className="contador-meses">
+            <button type="button" className="btn btn-sec" onClick={() => elegirCantidad(sel.size - 1)} disabled={!sel.size} aria-label="Un mes menos">−</button>
+            <input inputMode="numeric" value={sel.size} onChange={(e) => elegirCantidad(Number(e.target.value.replace(/\D/g, '')) || 0)} aria-label="Meses a pagar" />
+            <button type="button" className="btn btn-sec" onClick={() => elegirCantidad(sel.size + 1)} disabled={sel.size >= d.cuotas.length} aria-label="Un mes más">+</button>
+          </div>
+        </Campo>
+        <div className="atajos-meses">
+          {r.mesesDebe > 0 && <button type="button" className="chip" onClick={() => elegirCantidad(r.mesesDebe)}>Todo lo vencido ({r.mesesDebe})</button>}
+          {d.cuotas.length > r.mesesDebe && <button type="button" className="chip" onClick={() => elegirCantidad(r.mesesDebe + 1)}>Vencido + 1 adelanto</button>}
+        </div>
+
+        <dl className="resumen-cobro">
+          <dt>Meses a pagar</dt>
+          <dd>{sel.size ? `${sel.size} ${sel.size === 1 ? 'mes' : 'meses'}` : '—'}</dd>
+          {r.detallePrecio && <><dt>Cálculo</dt><dd className="sub">{r.detallePrecio}</dd></>}
+          <dt>Total de esos meses</dt><dd><strong>{usd(total)}</strong></dd>
+          <dt>Recibe</dt><dd><strong>{usd(Number.isNaN(monto) ? 0 : monto)}</strong></dd>
+          {r.parcial && <><dt>Abono parcial</dt><dd className="sub">{r.parcial.nombre}: abona {usd(r.parcial.abona)}, quedan {usd(r.parcial.queda)}</dd></>}
+          {r.adelantados > 0 && <><dt>Por adelantado</dt><dd>{r.adelantados} {r.adelantados === 1 ? 'mes' : 'meses'}</dd></>}
+        </dl>
+        <div className={`saldo-final ${r.saldoDespues ? 'debe' : 'al-dia'}`}>
+          {r.saldoDespues
+            ? <>Después de este pago sigue debiendo <strong>{usd(r.saldoDespues)}</strong><span>{r.mesesDespues} {r.mesesDespues === 1 ? 'mes vencido' : 'meses vencidos'}{r.mesesDespuesNombres ? `: ${r.mesesDespuesNombres}` : ''}</span></>
+            : <>✓ Con este pago queda <strong>al día</strong></>}
+        </div>
         <div className="form" style={{ marginTop: '1rem' }}>
           <Campo etiqueta="Monto recibido" ayuda={`Deje vacío para cobrar ${usd(total)}. Un monto menor queda como pago parcial.`}>
             <input inputMode="decimal" value={montoManual} onChange={(e) => setMontoManual(e.target.value)} placeholder={(total / 100).toFixed(2)} />
@@ -136,4 +174,40 @@ function FormCobro({ clienteId }: { clienteId: number }) {
       </div>
     </div>
   );
+}
+
+type Cuota = Cobro['cuotas'][number];
+
+/**
+ * Lo que pasa con la cuenta del cliente si paga `monto` por los meses elegidos.
+ * Reparte igual que el servidor: primero el mes más antiguo.
+ */
+function resumen(cuotas: Cuota[], sel: Set<string>, monto: number) {
+  const falta = (q: Cuota) => q.monto_centavos - q.pagado_centavos;
+  const elegidas = cuotas.filter((q) => sel.has(q.periodo));
+  const aplica = new Map<string, number>();
+  let resto = monto;
+  for (const q of elegidas) {
+    const a = Math.min(falta(q), Math.max(resto, 0));
+    aplica.set(q.periodo, a);
+    resto -= a;
+  }
+  const vencidas = cuotas.filter((q) => q.vencida);
+  const quedan = vencidas.map((q) => ({ q, queda: falta(q) - (aplica.get(q.periodo) ?? 0) })).filter((x) => x.queda > 0);
+  const parcialQ = elegidas.find((q) => (aplica.get(q.periodo) ?? 0) > 0 && (aplica.get(q.periodo) ?? 0) < falta(q));
+  // "3 × $15,00" si todos los meses valen lo mismo; si no, el detalle por mes.
+  const valores = elegidas.map(falta);
+  const iguales = valores.length > 1 && valores.every((v) => v === valores[0]);
+  const detallePrecio = !valores.length ? '' : iguales
+    ? `${valores.length} × ${usd(valores[0])}`
+    : valores.length > 1 ? elegidas.map((q) => `${q.nombre.split(' ')[0]} ${usd(falta(q))}`).join(' + ') : '';
+  return {
+    mesesDebe: vencidas.length,
+    saldoDespues: quedan.reduce((s, x) => s + x.queda, 0),
+    mesesDespues: quedan.length,
+    mesesDespuesNombres: quedan.length <= 4 ? quedan.map((x) => x.q.nombre).join(', ') : '',
+    parcial: parcialQ ? { nombre: parcialQ.nombre, abona: aplica.get(parcialQ.periodo) ?? 0, queda: falta(parcialQ) - (aplica.get(parcialQ.periodo) ?? 0) } : null,
+    adelantados: elegidas.filter((q) => !q.vencida && (aplica.get(q.periodo) ?? 0) >= falta(q)).length,
+    detallePrecio,
+  };
 }

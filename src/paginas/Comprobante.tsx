@@ -7,6 +7,7 @@ interface Datos {
     id: number; numero: string; fecha: string; monto_centavos: number; metodo: string; referencia: string | null;
     observaciones: string | null; estado: string; motivo_anulacion: string | null; creado_en: string;
     cedula: string; nombres: string; apellidos: string; direccion: string | null; telefono: string | null; plan: string | null; cajero: string | null;
+    saldo_centavos: number | null; meses_pendientes: number | null;
   };
   detalle: { periodo: string; nombre: string; monto_centavos: number; valor_cuota: number }[];
   empresa: Record<string, string>;
@@ -53,7 +54,13 @@ export default function Comprobante() {
           </tbody>
         </table>
         <hr />
-        <table><tbody><tr><td className="total">TOTAL</td><td className="num total">{usd(p.monto_centavos)}</td></tr></tbody></table>
+        <table><tbody>
+          <tr><td className="total">TOTAL PAGADO</td><td className="num total">{usd(p.monto_centavos)}</td></tr>
+          {p.saldo_centavos !== null && p.estado !== 'anulado' && (
+            <tr><td>{p.saldo_centavos > 0 ? `Saldo pendiente (${p.meses_pendientes} ${p.meses_pendientes === 1 ? 'mes' : 'meses'})` : 'Saldo pendiente'}</td>
+              <td className="num"><strong>{p.saldo_centavos > 0 ? usd(p.saldo_centavos) : 'Al día'}</strong></td></tr>
+          )}
+        </tbody></table>
         {p.observaciones && d.detalle.length > 0 && <p><small>Obs.: {p.observaciones}</small></p>}
         <p className="centro"><small>Atendido por {p.cajero ?? '—'} · {p.creado_en}</small></p>
         <p className="centro">¡Gracias por su pago!</p>
@@ -63,7 +70,7 @@ export default function Comprobante() {
         {'share' in navigator && (
           <button className="btn btn-sec" onClick={() => navigator.share({
             title: `Comprobante ${p.numero}`,
-            text: `${d.empresa.nombre || 'TelTec Net'}\nComprobante de pago N.º ${p.numero}${p.estado === 'anulado' ? ' (ANULADO)' : ''}\nCliente: ${p.nombres} ${p.apellidos}\nFecha: ${fecha(p.fecha)}\n${d.detalle.map((q) => `• ${q.nombre}: ${usd(q.monto_centavos)}`).join('\n')}\nTOTAL: ${usd(p.monto_centavos)}\n¡Gracias por su pago!`,
+            text: `${d.empresa.nombre || 'TelTec Net'}\nComprobante de pago N.º ${p.numero}${p.estado === 'anulado' ? ' (ANULADO)' : ''}\nCliente: ${p.nombres} ${p.apellidos}\nFecha: ${fecha(p.fecha)}\n${d.detalle.map((q) => `• ${q.nombre}: ${usd(q.monto_centavos)}`).join('\n')}\nTOTAL PAGADO: ${usd(p.monto_centavos)}${p.saldo_centavos !== null && p.estado !== 'anulado' ? `\nSaldo pendiente: ${p.saldo_centavos > 0 ? usd(p.saldo_centavos) : 'al día'}` : ''}\n¡Gracias por su pago!`,
           }).catch(() => {})}>Compartir</button>
         )}
         <button className="btn" onClick={() => window.print()}>Imprimir / Guardar PDF</button>
